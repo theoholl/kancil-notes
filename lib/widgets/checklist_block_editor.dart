@@ -1,0 +1,214 @@
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../models/block.dart';
+
+/// Edits a checklist block: one row per item, each with a checkbox and its
+/// own standard text field.
+///
+/// Enter adds an item below (taking any text after the cursor with it), and
+/// Backspace on an empty item removes it and moves to the item above.
+class ChecklistBlockEditor extends StatefulWidget {
+  const ChecklistBlockEditor({
+    super.key,
+    required this.block,
+    required this.onChanged,
+    this.autofocus = false,
+  });
+
+  final ChecklistBlock block;
+  final VoidCallback onChanged;
+  final bool autofocus;
+
+  @override
+  State<ChecklistBlockEditor> createState() => _ChecklistBlockEditorState();
+}
+
+class _ChecklistBlockEditorState extends State<ChecklistBlockEditor> {
+  final Map<String, TextEditingController> _controllers = {};
+  final Map<String, FocusNode> _focusNodes = {};
+
+  List<ChecklistItem> get _items => widget.block.items;
+
+  TextEditingController _controller(ChecklistItem item) => _controllers
+      .putIfAbsent(item.id, () => TextEditingController(text: item.text));
+
+  FocusNode _focusNode(ChecklistItem item) => _focusNodes.putIfAbsent(
+    item.id,
+    () => FocusNode(
+      debugLabel: 'checklist item',
+      onKeyEvent: (node, event) => _onKey(item, event),
+    ),
+  );
+
+  @override
+  void dispose() {
+    for (final c in _controllers.values) {
+      c.dispose();
+    }
+    for (final f in _focusNodes.values) {
+      f.dispose();
+    }
+    super.dispose();
+  }
+
+  void _forget(ChecklistItem item) {
+    _controllers.remove(item.id)?.dispose();
+    // Dispose after the frame, since the field may still hold the node.
+    final node = _focusNodes.remove(item.id);
+    if (node != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => node.dispose());
+    }
+  }
+
+  void _focus(ChecklistItem item, {required int offset}) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final controller = _controller(item);
+      controller.selection = TextSelection.collapsed(
+        offset: offset.clamp(0, controller.text.length),
+      );
+      _focusNode(item).requestFocus();
+    });
+  }
+
+  void _onSubmitted(ChecklistItem item) {
+    final index = _items.indexOf(item);
+    if (index < 0) return;
+    final controller = _controller(item);
+    final cursor = controller.selection.isValid
+        ? controller.selection.baseOffset
+        : controller.text.length;
+    final next = setStateAndReturn(() => widget.block.splitItem(index, cursor));
+    controller.text = item.text;
+    widget.onChanged();
+    _focus(next, offset: 0);
+  }
+
+  KeyEventResult _onKey(ChecklistItem item, KeyEvent event) {
+    if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
+      return KeyEventResult.ignored;
+    }
+    if (event.logicalKey != LogicalKeyboardKey.backspace) {
+      return KeyEventResult.ignored;
+    }
+    if (_controller(item).text.isNotEmpty) return KeyEventResult.ignored;
+    return _removeEmpty(item) ? KeyEventResult.handled : KeyEventResult.ignored;
+  }
+
+  /// Removes an empty item and moves the cursor to the end of the item
+  /// above (or below, for the first item). Returns whether it did.
+  bool _removeEmpty(ChecklistItem item) {
+    final index = _items.indexOf(item);
+    if (index < 0 || !widget.block.removeItem(index)) return false;
+    setState(() {});
+    _forget(item);
+    widget.onChanged();
+    final target = _items[index > 0 ? index - 1 : 0];
+    _focus(target, offset: target.text.length);
+    return true;
+  }
+
+  T setStateAndReturn<T>(T Function() action) {
+    late T result;
+    setState(() => result = action());
+    return result;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Column(
+        children: [
+          for (final (i, item) in _items.indexed)
+            _ItemRow(
+              key: ValueKey(item.id),
+              item: item,
+              controller: _controller(item),
+              focusNode: _focusNode(item),
+              autofocus: widget.autofocus && i == 0,
+              onChecked: (value) {
+                setState(() => item.checked = value);
+                widget.onChanged();
+              },
+              onChanged: (value) {
+                item.text = value;
+                widget.onChanged();
+              },
+              onSubmitted: () => _onSubmitted(item),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ItemRow extends StatelessWidget {
+  const _ItemRow({
+    super.key,
+    required this.item,
+    required this.controller,
+    required this.focusNode,
+    required this.autofocus,
+    required this.onChecked,
+    required this.onChanged,
+    required this.onSubmitted,
+  });
+
+  final ChecklistItem item;
+  final TextEditingController controller;
+  final FocusNode focusNode;
+  final bool autofocus;
+  final ValueChanged<bool> onChecked;
+  final ValueChanged<String> onChanged;
+  final VoidCallback onSubmitted;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final style = theme.textTheme.bodyLarge;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Checkbox(
+          value: item.checked,
+          onChanged: (value) => onChecked(value ?? false),
+        ),
+        Expanded(
+          child: TextField(
+            controller: controller,
+            focusNode: focusNode,
+            autofocus: autofocus,
+            // Wraps long items, but Enter adds a new item instead of a line.
+            maxLines: null,
+            keyboardType: TextInputType.text,
+            textInputAction: TextInputAction.next,
+            textCapitalization: TextCapitalization.sentences,
+            style: item.checked
+                ? style?.copyWith(
+                    decoration: TextDecoration.lineThrough,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  )
+                : style,
+            decoration: const InputDecoration(
+              hintText: 'List item',
+              border: InputBorder.none,
+              isDense: true,
+              contentPadding: EdgeInsets.fromLTRB(0, 12, 12, 12),
+            ),
+            onChanged: onChanged,
+            onSubmitted: (_) => onSubmitted(),
+            // Keep the keyboard open; focus moves to the new item.
+            onEditingComplete: () {},
+          ),
+        ),
+      ],
+    );
+  }
+}

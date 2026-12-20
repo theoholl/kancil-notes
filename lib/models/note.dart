@@ -28,38 +28,55 @@ class Note {
 
   /// True when the note has no title and no text worth keeping.
   bool get isBlank =>
-      title.trim().isEmpty && blocks.every((b) => b is TextBlock && b.isEmpty);
+      title.trim().isEmpty &&
+      blocks.every(
+        (b) =>
+            (b is TextBlock && b.isEmpty) || (b is ChecklistBlock && b.isEmpty),
+      );
+
+  /// The text of every block, line by line, for titles and previews.
+  Iterable<String> get _lines sync* {
+    for (final b in blocks) {
+      switch (b) {
+        case TextBlock():
+          yield* b.text.split('\n');
+        case ChecklistBlock():
+          for (final item in b.items) {
+            yield item.text;
+          }
+        case UnknownBlock():
+          break;
+      }
+    }
+  }
 
   /// The title, or else the first line of text, for the notes list.
   String get displayTitle {
     if (title.trim().isNotEmpty) return title.trim();
-    for (final b in blocks) {
-      if (b is TextBlock && !b.isEmpty) {
-        return b.text.trim().split('\n').first;
-      }
+    for (final line in _lines) {
+      if (line.trim().isNotEmpty) return line.trim();
     }
     return 'Untitled';
   }
 
   /// A short preview of the text, for the notes list.
   String get preview {
-    final text = blocks
-        .whereType<TextBlock>()
-        .map((b) => b.text.trim())
-        .where((t) => t.isNotEmpty)
-        .join(' ')
-        .replaceAll(RegExp(r'\s+'), ' ');
-    if (title.trim().isEmpty) {
-      // The first line is already the title; skip it.
-      final first = displayTitle;
-      if (text.startsWith(first)) return text.substring(first.length).trim();
-    }
-    return text;
+    var lines = _lines.map((l) => l.trim()).where((l) => l.isNotEmpty);
+    // Without a title, the first line is already shown as the title.
+    if (title.trim().isEmpty) lines = lines.skip(1);
+    return lines.join(' ').replaceAll(RegExp(r'\s+'), ' ');
   }
 
   /// Inserts an empty text block at [index] (the end by default).
   TextBlock insertTextBlock([int? index]) {
     final block = TextBlock();
+    blocks.insert(index ?? blocks.length, block);
+    return block;
+  }
+
+  /// Inserts a checklist with one empty item at [index] (the end by default).
+  ChecklistBlock insertChecklistBlock([int? index]) {
+    final block = ChecklistBlock();
     blocks.insert(index ?? blocks.length, block);
     return block;
   }

@@ -93,9 +93,11 @@ class _NoteScreenState extends State<NoteScreen> {
     await widget.store.save(_note);
   }
 
-  void _addBlock() {
+  void _addBlock({bool checklist = false}) {
     setState(() {
-      final block = _note.insertTextBlock();
+      final block = checklist
+          ? _note.insertChecklistBlock()
+          : _note.insertTextBlock();
       _focusBlockId = block.id;
     });
     _changed();
@@ -211,14 +213,23 @@ class _NoteScreenState extends State<NoteScreen> {
         },
         footer: Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: OutlinedButton.icon(
-              key: const Key('add-text-block'),
-              onPressed: _addBlock,
-              icon: const Icon(Icons.notes),
-              label: const Text('Add text block'),
-            ),
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              OutlinedButton.icon(
+                key: const Key('add-text-block'),
+                onPressed: _addBlock,
+                icon: const Icon(Icons.notes),
+                label: const Text('Text'),
+              ),
+              OutlinedButton.icon(
+                key: const Key('add-checklist-block'),
+                onPressed: () => _addBlock(checklist: true),
+                icon: const Icon(Icons.checklist),
+                label: const Text('Checklist'),
+              ),
+            ],
           ),
         ),
       ),

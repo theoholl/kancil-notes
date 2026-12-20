@@ -9,19 +9,22 @@ JSON file on your device.
 <p>
   <img src="docs/screenshots/notes-list.png" width="240" alt="The list of notes">
   <img src="docs/screenshots/note.png" width="240" alt="A note with three text blocks">
-  <img src="docs/screenshots/block-menu.png" width="240" alt="The menu of a block">
+  <img src="docs/screenshots/checklist.png" width="240" alt="A note with a text block and a checklist">
 </p>
 
 ## What works today
 
 - A list of notes, most recently changed first
 - Opening a note shows its title and blocks
-- Plain text blocks, edited with Flutter's standard text field
+- Plain text blocks, edited with Flutter's standard text field; a block can
+  hold several paragraphs
+- Checklist blocks: Enter adds an item (splitting the text at the cursor),
+  Backspace on an empty item removes it, ticked items are struck through
 - Adding, deleting (with undo) and reordering blocks, by dragging the handle
   or with the block menu
 - Automatic saving, one JSON file per note
 
-Next on the plan: checklist blocks, bold and italic, bullet points, links,
+Next on the plan: bold and italic, bullet points, links,
 galleries, tables, search and tags.
 
 ## Note format
@@ -35,7 +38,11 @@ Each note is a file named `<id>.json`:
   "created": "2026-12-20T09:00:00.000Z",
   "updated": "2026-12-20T15:10:00.000Z",
   "blocks": [
-    { "type": "text", "text": "Things for the weekend." }
+    { "type": "text", "text": "Things for the weekend." },
+    { "type": "checklist", "items": [
+      { "text": "Milk", "checked": true },
+      { "text": "Bread", "checked": false }
+    ]}
   ]
 }
 ```

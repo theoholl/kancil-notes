@@ -6,6 +6,8 @@ import 'package:kancil/models/block.dart';
 import 'package:kancil/models/note.dart';
 import 'package:kancil/screens/note_screen.dart';
 import 'package:kancil/storage/note_store.dart';
+import 'package:kancil/widgets/checklist_block_editor.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 Finder blockFields() => find.descendant(
@@ -37,6 +39,8 @@ Future<void> openMenuAction(
 }
 
 void main() {
+  checklistTests();
+
   testWidgets('shows the empty state', (tester) async {
     await tester.pumpWidget(KancilApp(store: MemoryNoteStore()));
     await tester.pumpAndSettle();
@@ -191,6 +195,113 @@ void main() {
       await tester.pumpAndSettle();
       expect(store.files, isEmpty);
       expect(find.text('No notes yet'), findsOneWidget);
+    });
+  });
+}
+
+Finder checklistFields() => find.descendant(
+  of: find.byType(ChecklistBlockEditor),
+  matching: find.byType(TextField),
+);
+
+List<Map<String, dynamic>> savedItems(MemoryNoteStore store, String id) {
+  final json = jsonDecode(store.files[id]!) as Map<String, dynamic>;
+  final block = (json['blocks'] as List).firstWhere(
+    (b) => b['type'] == 'checklist',
+  );
+  return [for (final i in block['items'] as List) Map.from(i)];
+}
+
+void checklistTests() {
+  group('checklist', () {
+    late MemoryNoteStore store;
+
+    Future<void> newChecklist(WidgetTester tester) async {
+      store = MemoryNoteStore();
+      await tester.pumpWidget(KancilApp(store: store));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('New note'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('add-checklist-block')));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('Enter adds an item and focuses it', (tester) async {
+      await newChecklist(tester);
+      expect(checklistFields(), findsOneWidget);
+      await tester.enterText(checklistFields().first, 'Milk');
+      await tester.testTextInput.receiveAction(TextInputAction.next);
+      await tester.pumpAndSettle();
+      expect(checklistFields(), findsNWidgets(2));
+      expect(
+        tester.widget<TextField>(checklistFields().at(1)).focusNode!.hasFocus,
+        isTrue,
+      );
+      await tester.enterText(checklistFields().at(1), 'Bread');
+      await waitForSave(tester);
+      expect(savedItems(store, store.files.keys.single), [
+        {'text': 'Milk', 'checked': false},
+        {'text': 'Bread', 'checked': false},
+      ]);
+    });
+
+    testWidgets('Enter in the middle splits the item', (tester) async {
+      await newChecklist(tester);
+      await tester.enterText(checklistFields().first, 'MilkBread');
+      await tester.pump();
+      final field = tester.widget<TextField>(checklistFields().first);
+      field.controller!.selection = const TextSelection.collapsed(offset: 4);
+      await tester.testTextInput.receiveAction(TextInputAction.next);
+      await tester.pumpAndSettle();
+      await waitForSave(tester);
+      expect(savedItems(store, store.files.keys.single).map((i) => i['text']), [
+        'Milk',
+        'Bread',
+      ]);
+    });
+
+    testWidgets('Backspace on an empty item removes it', (tester) async {
+      await newChecklist(tester);
+      await tester.enterText(checklistFields().first, 'Milk');
+      await tester.testTextInput.receiveAction(TextInputAction.next);
+      await tester.pumpAndSettle();
+      expect(checklistFields(), findsNWidgets(2));
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.backspace);
+      await tester.pumpAndSettle();
+      expect(checklistFields(), findsOneWidget);
+      final first = tester.widget<TextField>(checklistFields().first);
+      expect(first.focusNode!.hasFocus, isTrue);
+      expect(first.controller!.selection.baseOffset, 4);
+
+      // The last item stays, so Backspace there does nothing.
+      await tester.sendKeyEvent(LogicalKeyboardKey.backspace);
+      await tester.pumpAndSettle();
+      expect(checklistFields(), findsOneWidget);
+    });
+
+    testWidgets('ticking an item saves it and strikes it through', (
+      tester,
+    ) async {
+      await newChecklist(tester);
+      await tester.enterText(checklistFields().first, 'Milk');
+      await tester.tap(find.byType(Checkbox));
+      await tester.pumpAndSettle();
+      await waitForSave(tester);
+      expect(savedItems(store, store.files.keys.single), [
+        {'text': 'Milk', 'checked': true},
+      ]);
+      final field = tester.widget<TextField>(checklistFields().first);
+      expect(field.style!.decoration, TextDecoration.lineThrough);
+    });
+
+    testWidgets('a new note with an empty checklist is not kept', (
+      tester,
+    ) async {
+      await newChecklist(tester);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(store.files, isEmpty);
     });
   });
 }

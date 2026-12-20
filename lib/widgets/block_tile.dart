@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../models/block.dart';
+import 'checklist_block_editor.dart';
 import 'text_block_editor.dart';
 
 enum _BlockAction { moveUp, moveDown, delete }
@@ -51,6 +52,12 @@ class BlockTile extends StatelessWidget {
             child: switch (block) {
               final TextBlock b => TextBlockEditor(
                 key: Key('text-block-${block.id}'),
+                block: b,
+                autofocus: autofocus,
+                onChanged: onChanged,
+              ),
+              final ChecklistBlock b => ChecklistBlockEditor(
+                key: Key('checklist-block-${block.id}'),
                 block: b,
                 autofocus: autofocus,
                 onChanged: onChanged,

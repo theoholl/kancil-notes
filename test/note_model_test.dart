@@ -45,24 +45,57 @@ void main() {
         "title": "Groceries",
         "blocks": [
           { "type": "text", "text": "Hello", "styles": [{"start": 0, "end": 5, "bold": true}] },
-          { "type": "checklist", "items": [ { "text": "Milk", "checked": true } ] }
+          { "type": "table", "rows": [ ["Milk", "1 l"] ] }
         ]
       }''';
       final note = decodeNote('n', source)!;
       expect(note.blocks[0], isA<TextBlock>());
       expect(note.blocks[1], isA<UnknownBlock>());
-      expect(note.blocks[1].type, 'checklist');
+      expect(note.blocks[1].type, 'table');
 
       final again = jsonDecode(encodeNote(note)) as Map<String, dynamic>;
       expect(again['blocks'][0]['styles'], [
         {'start': 0, 'end': 5, 'bold': true},
       ]);
       expect(again['blocks'][1], {
-        'type': 'checklist',
-        'items': [
-          {'text': 'Milk', 'checked': true},
+        'type': 'table',
+        'rows': [
+          ['Milk', '1 l'],
         ],
       });
+    });
+
+    test('reads and writes checklists in the plan format', () {
+      const source = '''
+      {
+        "title": "Groceries",
+        "blocks": [
+          { "type": "checklist", "items": [
+            { "text": "Milk", "checked": true },
+            { "text": "Bread", "checked": false, "due": "2026-12-24" }
+          ]}
+        ]
+      }''';
+      final note = decodeNote('n', source)!;
+      final list = note.blocks.single as ChecklistBlock;
+      expect(list.items.map((i) => i.text), ['Milk', 'Bread']);
+      expect(list.items.map((i) => i.checked), [true, false]);
+
+      final again = jsonDecode(encodeNote(note)) as Map<String, dynamic>;
+      expect(again['blocks'], [
+        {
+          'type': 'checklist',
+          'items': [
+            {'text': 'Milk', 'checked': true},
+            {'text': 'Bread', 'checked': false, 'due': '2026-12-24'},
+          ],
+        },
+      ]);
+    });
+
+    test('an empty checklist still gets one item', () {
+      final note = decodeNote('n', '{"blocks":[{"type":"checklist"}]}')!;
+      expect((note.blocks.single as ChecklistBlock).items, hasLength(1));
     });
 
     test('returns null for a damaged file', () {
@@ -105,7 +138,46 @@ void main() {
     });
   });
 
+  group('Checklist operations', () {
+    test('split moves the text after the cursor to a new item', () {
+      final list = ChecklistBlock(items: [ChecklistItem(text: 'MilkBread')]);
+      final next = list.splitItem(0, 4);
+      expect(list.items.map((i) => i.text), ['Milk', 'Bread']);
+      expect(list.items[1], same(next));
+      expect(next.checked, isFalse);
+    });
+
+    test('remove keeps at least one item', () {
+      final list = ChecklistBlock(
+        items: [
+          ChecklistItem(text: 'a'),
+          ChecklistItem(text: 'b'),
+        ],
+      );
+      expect(list.removeItem(0), isTrue);
+      expect(list.removeItem(0), isFalse);
+      expect(list.items.single.text, 'b');
+    });
+  });
+
   group('Display', () {
+    test('uses checklist items for title and preview', () {
+      final note = Note(
+        id: 'n',
+        blocks: [
+          ChecklistBlock(
+            items: [
+              ChecklistItem(text: 'Milk'),
+              ChecklistItem(text: 'Bread'),
+            ],
+          ),
+        ],
+      );
+      expect(note.displayTitle, 'Milk');
+      expect(note.preview, 'Bread');
+      expect(Note(id: 'n', blocks: [ChecklistBlock()]).isBlank, isTrue);
+    });
+
     test('uses title, then first line, then Untitled', () {
       expect(Note(id: 'n', title: ' Hi ').displayTitle, 'Hi');
       expect(

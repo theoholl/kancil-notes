@@ -34,6 +34,17 @@ sealed class Block {
           text: json['text'] as String? ?? '',
           extra: _extra(json, const {'type', 'text'}),
         );
+      case ChecklistBlock.typeName:
+        final rawItems = json['items'];
+        return ChecklistBlock(
+          items: [
+            if (rawItems is List)
+              for (final item in rawItems)
+                if (item is Map)
+                  ChecklistItem.fromJson(Map<String, dynamic>.from(item)),
+          ],
+          extra: _extra(json, const {'type', 'items'}),
+        );
       default:
         return UnknownBlock(Map<String, dynamic>.of(json));
     }
@@ -68,6 +79,78 @@ class TextBlock extends Block {
 
   @override
   Map<String, dynamic> toJson() => {...extra, 'type': type, 'text': text};
+}
+
+/// One line of a checklist: a checkbox and its own text.
+class ChecklistItem {
+  ChecklistItem({
+    String? id,
+    this.text = '',
+    this.checked = false,
+    Map<String, dynamic>? extra,
+  }) : id = id ?? newBlockId(),
+       extra = extra ?? <String, dynamic>{};
+
+  factory ChecklistItem.fromJson(Map<String, dynamic> json) => ChecklistItem(
+    text: json['text'] as String? ?? '',
+    checked: json['checked'] == true,
+    extra: Block._extra(json, const {'text', 'checked'}),
+  );
+
+  /// In-memory identity, not saved to disk.
+  final String id;
+  String text;
+  bool checked;
+  final Map<String, dynamic> extra;
+
+  Map<String, dynamic> toJson() => {...extra, 'text': text, 'checked': checked};
+}
+
+/// A list of items, each with a checkbox and its own text.
+///
+/// A checklist always has at least one item, so there is somewhere to type.
+class ChecklistBlock extends Block {
+  ChecklistBlock({
+    super.id,
+    List<ChecklistItem>? items,
+    Map<String, dynamic>? extra,
+  }) : items = (items == null || items.isEmpty) ? [ChecklistItem()] : items,
+       extra = extra ?? <String, dynamic>{};
+
+  static const typeName = 'checklist';
+
+  final List<ChecklistItem> items;
+  final Map<String, dynamic> extra;
+
+  @override
+  String get type => typeName;
+
+  bool get isEmpty => items.every((i) => i.text.trim().isEmpty);
+
+  /// Splits item [index] at [offset]: the text after it moves to a new item
+  /// below, which is returned. Used when Enter is pressed.
+  ChecklistItem splitItem(int index, int offset) {
+    final item = items[index];
+    final at = offset.clamp(0, item.text.length);
+    final next = ChecklistItem(text: item.text.substring(at));
+    item.text = item.text.substring(0, at);
+    items.insert(index + 1, next);
+    return next;
+  }
+
+  /// Removes item [index] unless it is the only one. Returns whether it did.
+  bool removeItem(int index) {
+    if (items.length <= 1) return false;
+    items.removeAt(index);
+    return true;
+  }
+
+  @override
+  Map<String, dynamic> toJson() => {
+    ...extra,
+    'type': type,
+    'items': [for (final i in items) i.toJson()],
+  };
 }
 
 /// A block of a type this version of Kancil cannot show or edit.

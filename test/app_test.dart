@@ -73,6 +73,28 @@ void main() {
     expect(find.text('Things for the weekend. Milk and bread'), findsOneWidget);
   });
 
+  testWidgets('a text block holds several paragraphs', (tester) async {
+    final store = MemoryNoteStore();
+    await tester.pumpWidget(KancilApp(store: store));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('New note'));
+    await tester.pumpAndSettle();
+
+    final field = tester.widget<TextField>(blockFields().first);
+    expect(field.maxLines, isNull, reason: 'the block grows with its text');
+    expect(field.keyboardType, TextInputType.multiline);
+
+    await tester.enterText(
+      blockFields().first,
+      'First paragraph.\n\nSecond paragraph.',
+    );
+    await waitForSave(tester);
+    expect(blockFields(), findsOneWidget);
+    expect(savedTexts(store, store.files.keys.single), [
+      'First paragraph.\n\nSecond paragraph.',
+    ]);
+  });
+
   testWidgets('does not keep a new note left empty', (tester) async {
     final store = MemoryNoteStore();
     await tester.pumpWidget(KancilApp(store: store));

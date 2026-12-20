@@ -27,14 +27,15 @@ Future<void> waitForSave(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
-Future<void> openMenuAction(
+/// Taps into block [blockIndex] to edit it, then taps a title bar action.
+Future<void> blockAction(
   WidgetTester tester,
   int blockIndex,
-  String label,
+  String tooltip,
 ) async {
-  await tester.tap(find.byKey(const Key('block-handle')).at(blockIndex));
+  await tester.tap(blockFields().at(blockIndex));
   await tester.pumpAndSettle();
-  await tester.tap(find.text(label));
+  await tester.tap(find.byTooltip(tooltip));
   await tester.pumpAndSettle();
 }
 
@@ -147,15 +148,51 @@ void main() {
       expect(find.text('three'), findsOneWidget);
     });
 
-    testWidgets('moves blocks with the menu', (tester) async {
+    testWidgets('shows block actions only while a block is edited', (
+      tester,
+    ) async {
       await openNote(tester);
-      await openMenuAction(tester, 0, 'Move down');
+      expect(find.byTooltip('Delete note'), findsOneWidget);
+      expect(find.byTooltip('Delete block'), findsNothing);
+
+      await tester.tap(blockFields().at(1));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Delete note'), findsNothing);
+      expect(find.byTooltip('Move block up'), findsOneWidget);
+      expect(find.byTooltip('Move block down'), findsOneWidget);
+      expect(find.byTooltip('Delete block'), findsOneWidget);
+      final handles = tester
+          .widgetList<Icon>(find.byIcon(Icons.drag_indicator))
+          .map((i) => i.color)
+          .toList();
+      expect(handles[1], isNot(handles[0]), reason: 'active handle stands out');
+
+      await tester.tap(find.byTooltip('Done'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Delete note'), findsOneWidget);
+      expect(find.byTooltip('Delete block'), findsNothing);
+    });
+
+    testWidgets('moves the edited block with the title bar', (tester) async {
+      await openNote(tester);
+      await blockAction(tester, 0, 'Move block down');
       await waitForSave(tester);
       expect(savedTexts(store, 'n1'), ['two', 'one', 'three']);
 
-      await openMenuAction(tester, 2, 'Move up');
+      // The block stays in edit mode, so it can move again.
+      await tester.tap(find.byTooltip('Move block down'));
+      await tester.pumpAndSettle();
       await waitForSave(tester);
       expect(savedTexts(store, 'n1'), ['two', 'three', 'one']);
+      final last = tester.widget<IconButton>(
+        find.widgetWithIcon(IconButton, Icons.arrow_downward),
+      );
+      expect(last.onPressed, isNull, reason: 'already at the bottom');
+
+      await tester.tap(find.byTooltip('Move block up'));
+      await tester.pumpAndSettle();
+      await waitForSave(tester);
+      expect(savedTexts(store, 'n1'), ['two', 'one', 'three']);
     });
 
     testWidgets('reorders blocks by dragging the handle', (tester) async {
@@ -178,7 +215,7 @@ void main() {
 
     testWidgets('deletes a block and undoes it', (tester) async {
       await openNote(tester);
-      await openMenuAction(tester, 1, 'Delete block');
+      await blockAction(tester, 1, 'Delete block');
       expect(find.text('two'), findsNothing);
       await waitForSave(tester);
       expect(savedTexts(store, 'n1'), ['one', 'three']);

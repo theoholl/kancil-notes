@@ -47,6 +47,9 @@ class _NoteScreenState extends State<NoteScreen> {
   /// The block that should take focus when it is first built.
   String? _focusBlockId;
 
+  /// The block being edited, whose actions show in the title bar.
+  String? _activeBlockId;
+
   Note get _note => widget.note;
 
   @override
@@ -135,6 +138,83 @@ class _NoteScreenState extends State<NoteScreen> {
     _changed();
   }
 
+  void _onBlockFocusChange(Block block, bool focused) {
+    if (focused) {
+      if (_activeBlockId != block.id) setState(() => _activeBlockId = block.id);
+    } else if (_activeBlockId == block.id) {
+      setState(() => _activeBlockId = null);
+    }
+  }
+
+  Block? get _activeBlock {
+    final id = _activeBlockId;
+    if (id == null) return null;
+    for (final b in _note.blocks) {
+      if (b.id == id) return b;
+    }
+    return null;
+  }
+
+  void _moveActive(int delta) {
+    final block = _activeBlock;
+    if (block == null) return;
+    final from = _note.blocks.indexOf(block);
+    final to = from + delta;
+    if (to < 0 || to >= _note.blocks.length) return;
+    _moveBlock(from, to);
+  }
+
+  void _deleteActive() {
+    final block = _activeBlock;
+    if (block == null) return;
+    FocusScope.of(context).unfocus();
+    setState(() => _activeBlockId = null);
+    _deleteBlock(block);
+  }
+
+  void _doneEditing() {
+    FocusScope.of(context).unfocus();
+    setState(() => _activeBlockId = null);
+  }
+
+  List<Widget> _appBarActions() {
+    final active = _activeBlock;
+    if (active == null) {
+      return [
+        IconButton(
+          tooltip: 'Delete note',
+          icon: const Icon(Icons.delete_outline),
+          onPressed: _deleteNote,
+        ),
+      ];
+    }
+    final index = _note.blocks.indexOf(active);
+    return [
+      IconButton(
+        tooltip: 'Move block up',
+        icon: const Icon(Icons.arrow_upward),
+        onPressed: index > 0 ? () => _moveActive(-1) : null,
+      ),
+      IconButton(
+        tooltip: 'Move block down',
+        icon: const Icon(Icons.arrow_downward),
+        onPressed: index < _note.blocks.length - 1
+            ? () => _moveActive(1)
+            : null,
+      ),
+      IconButton(
+        tooltip: 'Delete block',
+        icon: const Icon(Icons.delete_outline),
+        onPressed: _deleteActive,
+      ),
+      IconButton(
+        tooltip: 'Done',
+        icon: const Icon(Icons.check),
+        onPressed: _doneEditing,
+      ),
+    ];
+  }
+
   Future<void> _deleteNote() async {
     final confirmed = await showDialog<bool>(
       context: context,
@@ -166,11 +246,14 @@ class _NoteScreenState extends State<NoteScreen> {
     final blocks = _note.blocks;
     return Scaffold(
       appBar: AppBar(
+        // Tapping these must not count as tapping outside the text field,
+        // which would end editing before the button acts.
         actions: [
-          IconButton(
-            tooltip: 'Delete note',
-            icon: const Icon(Icons.delete_outline),
-            onPressed: _deleteNote,
+          TextFieldTapRegion(
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: _appBarActions(),
+            ),
           ),
         ],
       ),
@@ -206,9 +289,9 @@ class _NoteScreenState extends State<NoteScreen> {
             index: i,
             count: blocks.length,
             autofocus: autofocus,
+            active: block.id == _activeBlockId,
             onChanged: _changed,
-            onDelete: () => _deleteBlock(block),
-            onMove: (to) => _moveBlock(i, to),
+            onFocusChange: (focused) => _onBlockFocusChange(block, focused),
           );
         },
         footer: Padding(

@@ -21,9 +21,9 @@ JSON file on your device.
 - Checklist blocks: Enter adds an item (splitting the text at the cursor),
   Backspace on an empty item removes it, ticked items are struck through,
   and pressing and holding a checkbox drags its item to a new place
-- Adding, deleting (with undo) and reordering blocks. Tap a block's slim
-  handle on the left for its menu (move up, move down, delete), or press and
-  hold the handle to drag the block
+- Adding, deleting (with undo) and reordering blocks. Press and hold a
+  block's slim handle on the left to drag it. While you edit a block, the
+  title bar shows move up, move down, delete and done for that block
 - Automatic saving, one JSON file per note
 
 Next on the plan: bold and italic, bullet points, links,

@@ -4,11 +4,11 @@ import '../models/block.dart';
 import 'checklist_block_editor.dart';
 import 'text_block_editor.dart';
 
-/// One block in a note, with a slim handle on its left.
+/// One block in a note, with a slim drag handle on its left.
 ///
-/// Tap the handle for the block menu (move up, move down, delete); press
-/// and hold it to drag the block to a new place. A long press on the text
-/// itself is left to the text field, where it selects words.
+/// Press and hold the handle to drag the block to a new place. The block's
+/// other actions (move up, move down, delete) appear in the note's title
+/// bar while the block is being edited; [onFocusChange] reports that.
 class BlockTile extends StatelessWidget {
   const BlockTile({
     super.key,
@@ -16,9 +16,9 @@ class BlockTile extends StatelessWidget {
     required this.index,
     required this.count,
     required this.onChanged,
-    required this.onDelete,
-    required this.onMove,
+    required this.onFocusChange,
     this.autofocus = false,
+    this.active = false,
   });
 
   final Block block;
@@ -26,52 +26,13 @@ class BlockTile extends StatelessWidget {
   final int count;
   final bool autofocus;
   final VoidCallback onChanged;
-  final VoidCallback onDelete;
-  final ValueChanged<int> onMove;
+  final ValueChanged<bool> onFocusChange;
+
+  /// Whether this block is being edited; its handle is highlighted.
+  final bool active;
 
   /// Space between two blocks, the same for every kind of block.
   static const gap = 8.0;
-
-  Future<void> _showMenu(BuildContext context) async {
-    final action = await showModalBottomSheet<_BlockAction>(
-      context: context,
-      showDragHandle: true,
-      builder: (context) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.arrow_upward),
-              title: const Text('Move up'),
-              enabled: index > 0,
-              onTap: () => Navigator.pop(context, _BlockAction.moveUp),
-            ),
-            ListTile(
-              leading: const Icon(Icons.arrow_downward),
-              title: const Text('Move down'),
-              enabled: index < count - 1,
-              onTap: () => Navigator.pop(context, _BlockAction.moveDown),
-            ),
-            ListTile(
-              leading: const Icon(Icons.delete_outline),
-              title: const Text('Delete block'),
-              onTap: () => Navigator.pop(context, _BlockAction.delete),
-            ),
-          ],
-        ),
-      ),
-    );
-    switch (action) {
-      case _BlockAction.moveUp:
-        onMove(index - 1);
-      case _BlockAction.moveDown:
-        onMove(index + 1);
-      case _BlockAction.delete:
-        onDelete();
-      case null:
-        break;
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -85,13 +46,11 @@ class BlockTile extends StatelessWidget {
             index: index,
             // Not a Tooltip: its own long press would block dragging.
             child: Semantics(
-              label: 'Block options',
-              hint: 'Hold to move',
-              button: true,
-              child: InkWell(
+              label: 'Drag handle',
+              hint: 'Hold to move the block',
+              child: MouseRegion(
                 key: const Key('block-handle'),
-                borderRadius: BorderRadius.circular(8),
-                onTap: () => _showMenu(context),
+                cursor: SystemMouseCursors.grab,
                 // No taller than the smallest block, so blocks set
                 // their own height and the gaps stay even.
                 child: SizedBox(
@@ -104,9 +63,11 @@ class BlockTile extends StatelessWidget {
                       child: Icon(
                         Icons.drag_indicator,
                         size: 20,
-                        color: theme.colorScheme.onSurfaceVariant.withValues(
-                          alpha: 0.6,
-                        ),
+                        color: active
+                            ? theme.colorScheme.primary
+                            : theme.colorScheme.onSurfaceVariant.withValues(
+                                alpha: 0.6,
+                              ),
                       ),
                     ),
                   ),
@@ -116,29 +77,33 @@ class BlockTile extends StatelessWidget {
           ),
           const SizedBox(width: 4),
           Expanded(
-            child: switch (block) {
-              final TextBlock b => TextBlockEditor(
-                key: Key('text-block-${block.id}'),
-                block: b,
-                autofocus: autofocus,
-                onChanged: onChanged,
-              ),
-              final ChecklistBlock b => ChecklistBlockEditor(
-                key: Key('checklist-block-${block.id}'),
-                block: b,
-                autofocus: autofocus,
-                onChanged: onChanged,
-              ),
-              final UnknownBlock b => _UnknownBlockView(block: b),
-            },
+            child: Focus(
+              // Only listens: tells the note when this block is edited.
+              canRequestFocus: false,
+              skipTraversal: true,
+              onFocusChange: onFocusChange,
+              child: switch (block) {
+                final TextBlock b => TextBlockEditor(
+                  key: Key('text-block-${block.id}'),
+                  block: b,
+                  autofocus: autofocus,
+                  onChanged: onChanged,
+                ),
+                final ChecklistBlock b => ChecklistBlockEditor(
+                  key: Key('checklist-block-${block.id}'),
+                  block: b,
+                  autofocus: autofocus,
+                  onChanged: onChanged,
+                ),
+                final UnknownBlock b => _UnknownBlockView(block: b),
+              },
+            ),
           ),
         ],
       ),
     );
   }
 }
-
-enum _BlockAction { moveUp, moveDown, delete }
 
 class _UnknownBlockView extends StatelessWidget {
   const _UnknownBlockView({required this.block});

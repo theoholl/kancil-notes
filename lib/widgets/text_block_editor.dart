@@ -24,10 +24,24 @@ class _TextBlockEditorState extends State<TextBlockEditor> {
   late final TextEditingController _controller = TextEditingController(
     text: widget.block.text,
   );
+  final FocusNode _focusNode = FocusNode(debugLabel: 'text block');
+
+  @override
+  void initState() {
+    super.initState();
+    // TextField.autofocus does nothing when another field already has
+    // focus, which is the usual case when adding a block, so ask directly.
+    if (widget.autofocus) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _focusNode.requestFocus();
+      });
+    }
+  }
 
   @override
   void dispose() {
     _controller.dispose();
+    _focusNode.dispose();
     super.dispose();
   }
 
@@ -36,7 +50,7 @@ class _TextBlockEditorState extends State<TextBlockEditor> {
     final theme = Theme.of(context);
     return TextField(
       controller: _controller,
-      autofocus: widget.autofocus,
+      focusNode: _focusNode,
       maxLines: null,
       keyboardType: TextInputType.multiline,
       textCapitalization: TextCapitalization.sentences,

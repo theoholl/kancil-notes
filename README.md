@@ -23,7 +23,8 @@ JSON file on your device.
   and pressing and holding a checkbox drags its item to a new place
 - Adding, deleting (with undo) and reordering blocks. Press and hold a
   block's slim handle on the left to drag it. While you edit a block, the
-  title bar shows move up, move down, delete and done for that block
+  title bar shows add (a text or checklist block below), move up, move
+  down, delete and done for that block. New blocks get the cursor right away
 - Automatic saving, one JSON file per note
 
 Next on the plan: bold and italic, bullet points, links,

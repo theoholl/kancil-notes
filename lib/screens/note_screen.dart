@@ -50,6 +50,13 @@ class _NoteScreenState extends State<NoteScreen> {
   /// The block being edited, whose actions show in the title bar.
   String? _activeBlockId;
 
+  /// True while the "add block" menu is open, which takes focus from the
+  /// block for a moment; the block stays active meanwhile.
+  bool _choosingBlockType = false;
+
+  /// The block that holds keyboard focus right now, if any.
+  String? _focusedBlockId;
+
   Note get _note => widget.note;
 
   @override
@@ -96,11 +103,12 @@ class _NoteScreenState extends State<NoteScreen> {
     await widget.store.save(_note);
   }
 
-  void _addBlock({bool checklist = false}) {
+  /// Adds a block at [index] (the end by default) and puts the cursor in it.
+  void _addBlock({bool checklist = false, int? index}) {
     setState(() {
       final block = checklist
-          ? _note.insertChecklistBlock()
-          : _note.insertTextBlock();
+          ? _note.insertChecklistBlock(index)
+          : _note.insertTextBlock(index);
       _focusBlockId = block.id;
     });
     _changed();
@@ -140,8 +148,13 @@ class _NoteScreenState extends State<NoteScreen> {
 
   void _onBlockFocusChange(Block block, bool focused) {
     if (focused) {
+      _focusedBlockId = block.id;
+    } else if (_focusedBlockId == block.id) {
+      _focusedBlockId = null;
+    }
+    if (focused) {
       if (_activeBlockId != block.id) setState(() => _activeBlockId = block.id);
-    } else if (_activeBlockId == block.id) {
+    } else if (_activeBlockId == block.id && !_choosingBlockType) {
       setState(() => _activeBlockId = null);
     }
   }
@@ -172,6 +185,54 @@ class _NoteScreenState extends State<NoteScreen> {
     _deleteBlock(block);
   }
 
+  /// Asks for a block type, then adds that block below the edited one.
+  Future<void> _addBelowActive(BuildContext buttonContext) async {
+    final block = _activeBlock;
+    if (block == null) return;
+    final button = buttonContext.findRenderObject()! as RenderBox;
+    final overlay =
+        Overlay.of(buttonContext).context.findRenderObject()! as RenderBox;
+    final position = RelativeRect.fromRect(
+      Rect.fromPoints(
+        button.localToGlobal(Offset.zero, ancestor: overlay),
+        button.localToGlobal(
+          button.size.bottomRight(Offset.zero),
+          ancestor: overlay,
+        ),
+      ),
+      Offset.zero & overlay.size,
+    );
+    _choosingBlockType = true;
+    final checklist = await showMenu<bool>(
+      context: context,
+      position: position,
+      items: const [
+        PopupMenuItem(
+          value: false,
+          child: ListTile(leading: Icon(Icons.notes), title: Text('Text')),
+        ),
+        PopupMenuItem(
+          value: true,
+          child: ListTile(
+            leading: Icon(Icons.checklist),
+            title: Text('Checklist'),
+          ),
+        ),
+      ],
+    );
+    _choosingBlockType = false;
+    if (!mounted) return;
+    if (checklist == null) {
+      // Cancelled: focus usually returns to the block; follow wherever it is.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) setState(() => _activeBlockId = _focusedBlockId);
+      });
+      return;
+    }
+    final index = _note.blocks.indexOf(block);
+    _addBlock(checklist: checklist, index: index < 0 ? null : index + 1);
+  }
+
   void _doneEditing() {
     FocusScope.of(context).unfocus();
     setState(() => _activeBlockId = null);
@@ -190,6 +251,13 @@ class _NoteScreenState extends State<NoteScreen> {
     }
     final index = _note.blocks.indexOf(active);
     return [
+      Builder(
+        builder: (buttonContext) => IconButton(
+          tooltip: 'Add block below',
+          icon: const Icon(Icons.add),
+          onPressed: () => _addBelowActive(buttonContext),
+        ),
+      ),
       IconButton(
         tooltip: 'Move block up',
         icon: const Icon(Icons.arrow_upward),

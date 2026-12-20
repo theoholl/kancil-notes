@@ -7,19 +7,22 @@ import 'package:kancil/models/note.dart';
 import 'package:kancil/screens/note_screen.dart';
 import 'package:kancil/storage/note_store.dart';
 import 'package:kancil/widgets/checklist_block_editor.dart';
+import 'package:kancil/widgets/text_block_editor.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+/// The text fields of text blocks, in order.
 Finder blockFields() => find.descendant(
-  of: find.byType(ReorderableListView),
-  matching: find.byWidgetPredicate(
-    (w) => w is TextField && w.key != const Key('note-title'),
-  ),
+  of: find.byType(TextBlockEditor),
+  matching: find.byType(TextField),
 );
 
 List<String> savedTexts(MemoryNoteStore store, String id) {
   final json = jsonDecode(store.files[id]!) as Map<String, dynamic>;
-  return [for (final b in json['blocks'] as List) b['text'] as String];
+  return [
+    for (final b in json['blocks'] as List)
+      if (b['type'] == 'text') b['text'] as String,
+  ];
 }
 
 Future<void> waitForSave(WidgetTester tester) async {
@@ -61,6 +64,19 @@ void main() {
     await tester.tap(find.byKey(const Key('add-text-block')));
     await tester.pumpAndSettle();
     expect(blockFields(), findsNWidgets(2));
+    expect(
+      tester
+          .widget<EditableText>(
+            find.descendant(
+              of: blockFields().at(1),
+              matching: find.byType(EditableText),
+            ),
+          )
+          .focusNode
+          .hasFocus,
+      isTrue,
+      reason: 'a new block gets the cursor',
+    );
     await tester.enterText(blockFields().at(1), 'Milk and bread');
     await waitForSave(tester);
 
@@ -171,6 +187,66 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byTooltip('Delete note'), findsOneWidget);
       expect(find.byTooltip('Delete block'), findsNothing);
+    });
+
+    testWidgets('adds a block of the chosen type below the edited one', (
+      tester,
+    ) async {
+      await openNote(tester);
+      await tester.tap(blockFields().at(0));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Add block below'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(PopupMenuItem<bool>, 'Checklist'));
+      await tester.pumpAndSettle();
+
+      // The new checklist sits between "one" and "two" and has the cursor.
+      final list = find.byType(ChecklistBlockEditor);
+      expect(list, findsOneWidget);
+      expect(
+        tester.getTopLeft(list).dy,
+        allOf(
+          greaterThan(tester.getTopLeft(find.text('one')).dy),
+          lessThan(tester.getTopLeft(find.text('two')).dy),
+        ),
+      );
+      final field = tester.widget<TextField>(checklistFields().first);
+      expect(field.focusNode!.hasFocus, isTrue);
+      expect(find.byTooltip('Delete block'), findsOneWidget);
+
+      await tester.enterText(checklistFields().first, 'Milk');
+      await waitForSave(tester);
+      final json = jsonDecode(store.files['n1']!) as Map<String, dynamic>;
+      expect(
+        [for (final b in json['blocks'] as List) b['type']],
+        ['text', 'checklist', 'text', 'text'],
+      );
+
+      // Then a text block below the checklist.
+      await tester.tap(find.byTooltip('Add block below'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(PopupMenuItem<bool>, 'Text'));
+      await tester.pumpAndSettle();
+      await tester.enterText(blockFields().at(1), 'after the list');
+      await waitForSave(tester);
+      expect(savedTexts(store, 'n1').where((t) => t.isNotEmpty).toList(), [
+        'one',
+        'after the list',
+        'two',
+        'three',
+      ]);
+    });
+
+    testWidgets('closing the add menu keeps the block active', (tester) async {
+      await openNote(tester);
+      await tester.tap(blockFields().at(0));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Add block below'));
+      await tester.pumpAndSettle();
+      await tester.tapAt(const Offset(10, 590));
+      await tester.pumpAndSettle();
+      expect(blockFields(), findsNWidgets(3));
+      expect(find.byTooltip('Delete block'), findsOneWidget);
     });
 
     testWidgets('moves the edited block with the title bar', (tester) async {

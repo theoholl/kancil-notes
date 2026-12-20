@@ -43,6 +43,15 @@ class _ChecklistBlockEditorState extends State<ChecklistBlockEditor> {
   );
 
   @override
+  void initState() {
+    super.initState();
+    // See TextBlockEditor: autofocus alone does not move focus here.
+    if (widget.autofocus) {
+      _focus(_items.first, offset: _items.first.text.length);
+    }
+  }
+
+  @override
   void dispose() {
     for (final c in _controllers.values) {
       c.dispose();
@@ -147,7 +156,6 @@ class _ChecklistBlockEditorState extends State<ChecklistBlockEditor> {
             item: item,
             controller: _controller(item),
             focusNode: _focusNode(item),
-            autofocus: widget.autofocus && i == 0,
             onChecked: (value) {
               setState(() => item.checked = value);
               widget.onChanged();
@@ -171,7 +179,6 @@ class _ItemRow extends StatelessWidget {
     required this.item,
     required this.controller,
     required this.focusNode,
-    required this.autofocus,
     required this.onChecked,
     required this.onChanged,
     required this.onSubmitted,
@@ -181,7 +188,6 @@ class _ItemRow extends StatelessWidget {
   final ChecklistItem item;
   final TextEditingController controller;
   final FocusNode focusNode;
-  final bool autofocus;
   final ValueChanged<bool> onChecked;
   final ValueChanged<String> onChanged;
   final VoidCallback onSubmitted;
@@ -205,7 +211,6 @@ class _ItemRow extends StatelessWidget {
           child: TextField(
             controller: controller,
             focusNode: focusNode,
-            autofocus: autofocus,
             // Wraps long items, but Enter adds a new item instead of a line.
             maxLines: null,
             keyboardType: TextInputType.text,

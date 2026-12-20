@@ -289,6 +289,48 @@ void main() {
       expect(savedTexts(store, 'n1').toSet(), {'one', 'two', 'three'});
     });
 
+    testWidgets('a block passes a taller last block at its middle', (
+      tester,
+    ) async {
+      // Flutter's own list needs the dragged block's top edge to pass the
+      // middle of the block below; with a tall last block that meant
+      // dragging almost all the way past it.
+      await store.save(
+        Note(
+          id: 'n1',
+          title: 'Plan',
+          blocks: [
+            TextBlock(text: 'one'),
+            TextBlock(text: 'two'),
+            TextBlock(text: 'tall\n2\n3\n4\n5\n6'),
+          ],
+        ),
+      );
+      await openNote(tester);
+      final talls = tester.getSize(find.byType(TextBlockEditor).last).height;
+      expect(talls, greaterThan(150));
+
+      final drag = await tester.startGesture(
+        tester.getCenter(find.byKey(const Key('block-handle')).at(1)),
+      );
+      await tester.pump(const Duration(milliseconds: 600));
+      // Move a bit more than half the tall block's height, well short of
+      // its full height.
+      final distance = talls / 2 + 12;
+      for (var moved = 0.0; moved < distance; moved += 6) {
+        await drag.moveBy(const Offset(0, 6));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await drag.up();
+      await tester.pumpAndSettle();
+      await waitForSave(tester);
+      expect(savedTexts(store, 'n1').map((t) => t.split('\n').first), [
+        'one',
+        'tall',
+        'two',
+      ]);
+    });
+
     testWidgets('deletes a block and undoes it', (tester) async {
       await openNote(tester);
       await blockAction(tester, 1, 'Delete block');

@@ -1,6 +1,9 @@
 import 'dart:async';
 
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart'
+    hide ReorderableList, SliverReorderableList;
+
+import '../widgets/reorder/reorderable_list.dart';
 
 import '../models/block.dart';
 import '../models/note.dart';
@@ -312,6 +315,21 @@ class _NoteScreenState extends State<NoteScreen> {
     if (mounted) Navigator.of(context).pop();
   }
 
+  /// Lifts the block being dragged with a soft shadow.
+  Widget _dragProxy(Widget child, int index, Animation<double> animation) {
+    return AnimatedBuilder(
+      animation: animation,
+      builder: (context, child) => Material(
+        elevation: Curves.easeInOut.transform(animation.value) * 4,
+        color: Colors.transparent,
+        shadowColor: Theme.of(context).colorScheme.shadow,
+        borderRadius: BorderRadius.circular(8),
+        child: child,
+      ),
+      child: child,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -329,64 +347,81 @@ class _NoteScreenState extends State<NoteScreen> {
           ),
         ],
       ),
-      body: ReorderableListView.builder(
-        buildDefaultDragHandles: false,
-        padding: const EdgeInsets.fromLTRB(4, 0, 16, 120),
-        header: Padding(
-          padding: const EdgeInsets.fromLTRB(44, 8, 0, 8),
-          child: TextField(
-            key: const Key('note-title'),
-            controller: _title,
-            style: theme.textTheme.headlineSmall,
-            textCapitalization: TextCapitalization.sentences,
-            decoration: const InputDecoration(
-              hintText: 'Title',
-              border: InputBorder.none,
+      body: CustomScrollView(
+        slivers: [
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(4, 0, 16, 0),
+            sliver: SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(44, 8, 0, 8),
+                child: TextField(
+                  key: const Key('note-title'),
+                  controller: _title,
+                  style: theme.textTheme.headlineSmall,
+                  textCapitalization: TextCapitalization.sentences,
+                  decoration: const InputDecoration(
+                    hintText: 'Title',
+                    border: InputBorder.none,
+                  ),
+                  onChanged: (value) {
+                    _note.title = value;
+                    _changed();
+                  },
+                ),
+              ),
             ),
-            onChanged: (value) {
-              _note.title = value;
-              _changed();
-            },
           ),
-        ),
-        itemCount: blocks.length,
-        onReorderItem: _moveBlock,
-        itemBuilder: (context, i) {
-          final block = blocks[i];
-          final autofocus = block.id == _focusBlockId;
-          if (autofocus) _focusBlockId = null;
-          return BlockTile(
-            key: ValueKey(block.id),
-            block: block,
-            index: i,
-            count: blocks.length,
-            autofocus: autofocus,
-            active: block.id == _activeBlockId,
-            onChanged: _changed,
-            onFocusChange: (focused) => _onBlockFocusChange(block, focused),
-          );
-        },
-        footer: Padding(
-          padding: const EdgeInsets.fromLTRB(28, 0, 0, 0),
-          child: Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              OutlinedButton.icon(
-                key: const Key('add-text-block'),
-                onPressed: _addBlock,
-                icon: const Icon(Icons.notes),
-                label: const Text('Text'),
-              ),
-              OutlinedButton.icon(
-                key: const Key('add-checklist-block'),
-                onPressed: () => _addBlock(checklist: true),
-                icon: const Icon(Icons.checklist),
-                label: const Text('Checklist'),
-              ),
-            ],
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(4, 0, 16, 0),
+            sliver: SliverReorderableList(
+              itemCount: blocks.length,
+              onReorderItem: _moveBlock,
+              proxyDecorator: _dragProxy,
+              itemBuilder: (context, i) {
+                final block = blocks[i];
+                final autofocus = block.id == _focusBlockId;
+                if (autofocus) _focusBlockId = null;
+                return BlockTile(
+                  key: ValueKey(block.id),
+                  block: block,
+                  index: i,
+                  count: blocks.length,
+                  autofocus: autofocus,
+                  active: block.id == _activeBlockId,
+                  onChanged: _changed,
+                  onFocusChange: (focused) =>
+                      _onBlockFocusChange(block, focused),
+                );
+              },
+            ),
           ),
-        ),
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(4, 0, 16, 120),
+            sliver: SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(28, 0, 0, 0),
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    OutlinedButton.icon(
+                      key: const Key('add-text-block'),
+                      onPressed: _addBlock,
+                      icon: const Icon(Icons.notes),
+                      label: const Text('Text'),
+                    ),
+                    OutlinedButton.icon(
+                      key: const Key('add-checklist-block'),
+                      onPressed: () => _addBlock(checklist: true),
+                      icon: const Icon(Icons.checklist),
+                      label: const Text('Checklist'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

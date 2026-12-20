@@ -1,7 +1,9 @@
 import 'package:flutter/services.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart'
+    hide ReorderableList, ReorderableDelayedDragStartListener;
 
 import '../models/block.dart';
+import 'reorder/reorderable_list.dart';
 
 /// Edits a checklist block: one row per item, each with a checkbox and its
 /// own standard text field.

@@ -1,6 +1,8 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart'
+    hide ReorderableDelayedDragStartListener;
 
 import '../models/block.dart';
+import 'reorder/reorderable_list.dart';
 import 'checklist_block_editor.dart';
 import 'text_block_editor.dart';
 

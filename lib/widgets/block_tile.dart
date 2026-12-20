@@ -4,9 +4,11 @@ import '../models/block.dart';
 import 'checklist_block_editor.dart';
 import 'text_block_editor.dart';
 
-enum _BlockAction { moveUp, moveDown, delete }
-
-/// One block in a note, with a drag handle and a menu.
+/// One block in a note, with a slim handle on its left.
+///
+/// Tap the handle for the block menu (move up, move down, delete); press
+/// and hold it to drag the block to a new place. A long press on the text
+/// itself is left to the text field, where it selects words.
 class BlockTile extends StatelessWidget {
   const BlockTile({
     super.key,
@@ -27,27 +29,92 @@ class BlockTile extends StatelessWidget {
   final VoidCallback onDelete;
   final ValueChanged<int> onMove;
 
+  /// Space between two blocks, the same for every kind of block.
+  static const gap = 8.0;
+
+  Future<void> _showMenu(BuildContext context) async {
+    final action = await showModalBottomSheet<_BlockAction>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.arrow_upward),
+              title: const Text('Move up'),
+              enabled: index > 0,
+              onTap: () => Navigator.pop(context, _BlockAction.moveUp),
+            ),
+            ListTile(
+              leading: const Icon(Icons.arrow_downward),
+              title: const Text('Move down'),
+              enabled: index < count - 1,
+              onTap: () => Navigator.pop(context, _BlockAction.moveDown),
+            ),
+            ListTile(
+              leading: const Icon(Icons.delete_outline),
+              title: const Text('Delete block'),
+              onTap: () => Navigator.pop(context, _BlockAction.delete),
+            ),
+          ],
+        ),
+      ),
+    );
+    switch (action) {
+      case _BlockAction.moveUp:
+        onMove(index - 1);
+      case _BlockAction.moveDown:
+        onMove(index + 1);
+      case _BlockAction.delete:
+        onDelete();
+      case null:
+        break;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
+      padding: const EdgeInsets.only(bottom: gap),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          ReorderableDragStartListener(
+          ReorderableDelayedDragStartListener(
             index: index,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(4, 14, 4, 14),
-              child: Icon(
-                Icons.drag_indicator,
-                semanticLabel: 'Drag to reorder',
-                color: theme.colorScheme.onSurfaceVariant.withValues(
-                  alpha: 0.6,
+            // Not a Tooltip: its own long press would block dragging.
+            child: Semantics(
+              label: 'Block options',
+              hint: 'Hold to move',
+              button: true,
+              child: InkWell(
+                key: const Key('block-handle'),
+                borderRadius: BorderRadius.circular(8),
+                onTap: () => _showMenu(context),
+                // No taller than the smallest block, so blocks set
+                // their own height and the gaps stay even.
+                child: SizedBox(
+                  width: 24,
+                  height: 48,
+                  child: Align(
+                    alignment: Alignment.topCenter,
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 14),
+                      child: Icon(
+                        Icons.drag_indicator,
+                        size: 20,
+                        color: theme.colorScheme.onSurfaceVariant.withValues(
+                          alpha: 0.6,
+                        ),
+                      ),
+                    ),
+                  ),
                 ),
               ),
             ),
           ),
+          const SizedBox(width: 4),
           Expanded(
             child: switch (block) {
               final TextBlock b => TextBlockEditor(
@@ -65,48 +132,13 @@ class BlockTile extends StatelessWidget {
               final UnknownBlock b => _UnknownBlockView(block: b),
             },
           ),
-          PopupMenuButton<_BlockAction>(
-            tooltip: 'Block options',
-            icon: Icon(
-              Icons.more_vert,
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-            onSelected: (action) => switch (action) {
-              _BlockAction.moveUp => onMove(index - 1),
-              _BlockAction.moveDown => onMove(index + 1),
-              _BlockAction.delete => onDelete(),
-            },
-            itemBuilder: (context) => [
-              PopupMenuItem(
-                value: _BlockAction.moveUp,
-                enabled: index > 0,
-                child: const ListTile(
-                  leading: Icon(Icons.arrow_upward),
-                  title: Text('Move up'),
-                ),
-              ),
-              PopupMenuItem(
-                value: _BlockAction.moveDown,
-                enabled: index < count - 1,
-                child: const ListTile(
-                  leading: Icon(Icons.arrow_downward),
-                  title: Text('Move down'),
-                ),
-              ),
-              const PopupMenuItem(
-                value: _BlockAction.delete,
-                child: ListTile(
-                  leading: Icon(Icons.delete_outline),
-                  title: Text('Delete block'),
-                ),
-              ),
-            ],
-          ),
         ],
       ),
     );
   }
 }
+
+enum _BlockAction { moveUp, moveDown, delete }
 
 class _UnknownBlockView extends StatelessWidget {
   const _UnknownBlockView({required this.block});
@@ -117,7 +149,6 @@ class _UnknownBlockView extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Container(
-      margin: const EdgeInsets.symmetric(vertical: 6),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: theme.colorScheme.surfaceContainerHighest,

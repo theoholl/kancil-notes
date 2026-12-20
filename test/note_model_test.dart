@@ -147,6 +147,18 @@ void main() {
       expect(next.checked, isFalse);
     });
 
+    test('move item', () {
+      final list = ChecklistBlock(
+        items: [
+          ChecklistItem(text: 'a'),
+          ChecklistItem(text: 'b'),
+          ChecklistItem(text: 'c'),
+        ],
+      );
+      list.moveItem(0, 2);
+      expect(list.items.map((i) => i.text), ['b', 'c', 'a']);
+    });
+
     test('remove keeps at least one item', () {
       final list = ChecklistBlock(
         items: [

@@ -8,7 +8,7 @@ JSON file on your device.
 
 <p>
   <img src="docs/screenshots/notes-list.png" width="240" alt="The list of notes">
-  <img src="docs/screenshots/note.png" width="240" alt="A note with three text blocks">
+  <img src="docs/screenshots/note.png" width="240" alt="A note with text blocks and a checklist">
   <img src="docs/screenshots/checklist.png" width="240" alt="A note with a text block and a checklist">
 </p>
 
@@ -19,9 +19,11 @@ JSON file on your device.
 - Plain text blocks, edited with Flutter's standard text field; a block can
   hold several paragraphs
 - Checklist blocks: Enter adds an item (splitting the text at the cursor),
-  Backspace on an empty item removes it, ticked items are struck through
-- Adding, deleting (with undo) and reordering blocks, by dragging the handle
-  or with the block menu
+  Backspace on an empty item removes it, ticked items are struck through,
+  and pressing and holding a checkbox drags its item to a new place
+- Adding, deleting (with undo) and reordering blocks. Tap a block's slim
+  handle on the left for its menu (move up, move down, delete), or press and
+  hold the handle to drag the block
 - Automatic saving, one JSON file per note
 
 Next on the plan: bold and italic, bullet points, links,

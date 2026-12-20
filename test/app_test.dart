@@ -32,7 +32,7 @@ Future<void> openMenuAction(
   int blockIndex,
   String label,
 ) async {
-  await tester.tap(find.byTooltip('Block options').at(blockIndex));
+  await tester.tap(find.byKey(const Key('block-handle')).at(blockIndex));
   await tester.pumpAndSettle();
   await tester.tap(find.text(label));
   await tester.pumpAndSettle();
@@ -160,11 +160,13 @@ void main() {
 
     testWidgets('reorders blocks by dragging the handle', (tester) async {
       await openNote(tester);
-      final handle = find.byIcon(Icons.drag_indicator).first;
+      final handle = find.byKey(const Key('block-handle')).first;
       final drag = await tester.startGesture(tester.getCenter(handle));
-      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump(const Duration(milliseconds: 300));
       for (var i = 0; i < 10; i++) {
-        await drag.moveBy(const Offset(0, 20));
+        await drag.moveBy(const Offset(0, 40));
         await tester.pump(const Duration(milliseconds: 16));
       }
       await drag.up();
@@ -293,6 +295,51 @@ void checklistTests() {
       ]);
       final field = tester.widget<TextField>(checklistFields().first);
       expect(field.style!.decoration, TextDecoration.lineThrough);
+    });
+
+    testWidgets('holding a checkbox drags the item to a new place', (
+      tester,
+    ) async {
+      store = MemoryNoteStore();
+      await store.save(
+        Note(
+          id: 'c1',
+          title: 'Shop',
+          blocks: [
+            ChecklistBlock(
+              items: [
+                ChecklistItem(text: 'Milk'),
+                ChecklistItem(text: 'Bread'),
+                ChecklistItem(text: 'Tempeh'),
+              ],
+            ),
+          ],
+        ),
+      );
+      await tester.pumpWidget(KancilApp(store: store));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Shop'));
+      await tester.pumpAndSettle();
+
+      final drag = await tester.startGesture(
+        tester.getCenter(find.byType(Checkbox).first),
+      );
+      await tester.pump(const Duration(milliseconds: 600));
+      for (var i = 0; i < 10; i++) {
+        await drag.moveBy(const Offset(0, 12));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await drag.up();
+      await tester.pumpAndSettle();
+      await waitForSave(tester);
+      final texts = savedItems(store, 'c1').map((i) => i['text']).toList();
+      expect(texts.first, isNot('Milk'));
+      expect(texts.toSet(), {'Milk', 'Bread', 'Tempeh'});
+      expect(
+        savedItems(store, 'c1').every((i) => i['checked'] == false),
+        isTrue,
+        reason: 'holding the checkbox must not tick it',
+      );
     });
 
     testWidgets('a new note with an empty checklist is not kept', (

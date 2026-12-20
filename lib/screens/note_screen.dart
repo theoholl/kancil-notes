@@ -176,9 +176,9 @@ class _NoteScreenState extends State<NoteScreen> {
       ),
       body: ReorderableListView.builder(
         buildDefaultDragHandles: false,
-        padding: const EdgeInsets.fromLTRB(8, 0, 8, 120),
+        padding: const EdgeInsets.fromLTRB(4, 0, 16, 120),
         header: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+          padding: const EdgeInsets.fromLTRB(44, 8, 0, 8),
           child: TextField(
             key: const Key('note-title'),
             controller: _title,
@@ -212,7 +212,7 @@ class _NoteScreenState extends State<NoteScreen> {
           );
         },
         footer: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+          padding: const EdgeInsets.fromLTRB(28, 0, 0, 0),
           child: Wrap(
             spacing: 8,
             runSpacing: 8,

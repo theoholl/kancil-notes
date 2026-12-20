@@ -302,6 +302,17 @@ void main() {
       expect(savedTexts(store, 'n1'), ['one', 'two', 'three']);
     });
 
+    testWidgets('the undo bar goes away on its own', (tester) async {
+      await openNote(tester);
+      await blockAction(tester, 1, 'Delete block');
+      expect(find.text('Undo'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      expect(find.text('Undo'), findsNothing);
+      await waitForSave(tester);
+      expect(savedTexts(store, 'n1'), ['one', 'three']);
+    });
+
     testWidgets('deletes the note after confirming', (tester) async {
       await openNote(tester);
       await tester.tap(find.byTooltip('Delete note'));

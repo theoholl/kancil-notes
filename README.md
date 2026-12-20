@@ -7,9 +7,10 @@ A note is a stack of separate blocks, and each note is saved as a readable
 JSON file on your device.
 
 <p>
-  <img src="docs/screenshots/notes-list.png" width="240" alt="The list of notes">
-  <img src="docs/screenshots/note.png" width="240" alt="A note with text blocks and a checklist">
-  <img src="docs/screenshots/checklist.png" width="240" alt="A note with a text block and a checklist">
+  <img src="docs/screenshots/notes-list.png" width="200" alt="The list of notes">
+  <img src="docs/screenshots/note.png" width="200" alt="A note with text blocks and a checklist">
+  <img src="docs/screenshots/editing-block.png" width="200" alt="Editing a block, with its actions in the title bar">
+  <img src="docs/screenshots/add-block.png" width="200" alt="Choosing a block type to add">
 </p>
 
 ## What works today

@@ -124,6 +124,10 @@ class _NoteScreenState extends State<NoteScreen> {
     messenger.showSnackBar(
       SnackBar(
         content: const Text('Block deleted'),
+        // A snack bar with an action stays until dismissed unless told
+        // otherwise; this one should go away on its own.
+        persist: false,
+        duration: const Duration(seconds: 4),
         action: SnackBarAction(
           label: 'Undo',
           onPressed: () {

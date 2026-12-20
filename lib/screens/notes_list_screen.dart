@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models/note.dart';
 import '../storage/note_store.dart';
+import '../widgets/batik_background.dart';
 import '../widgets/kancil_mascot.dart';
 import 'note_screen.dart';
 
@@ -60,38 +61,47 @@ class _NotesListScreenState extends State<NotesListScreen> {
     await _reload();
   }
 
+  Widget _body(List<Note>? notes) {
+    return _error != null && notes == null
+        ? Center(
+            child: Padding(
+              padding: const EdgeInsets.all(32),
+              child: Text(
+                'Could not read your notes.\n$_error',
+                textAlign: TextAlign.center,
+              ),
+            ),
+          )
+        : notes == null
+        ? const Center(child: CircularProgressIndicator())
+        : notes.isEmpty
+        ? const _EmptyState()
+        : ListView.separated(
+            padding: const EdgeInsets.only(bottom: 96),
+            // The greeting comes first, then one tile per note.
+            itemCount: notes.length + 1,
+            separatorBuilder: (_, i) =>
+                i == 0 ? const SizedBox.shrink() : const Divider(height: 1),
+            itemBuilder: (context, i) => i == 0
+                ? _Greeting(noteCount: notes.length)
+                : _NoteTile(
+                    note: notes[i - 1],
+                    onTap: () => _open(notes[i - 1]),
+                  ),
+          );
+  }
+
   @override
   Widget build(BuildContext context) {
     final notes = _notes;
     return Scaffold(
       appBar: AppBar(title: const Text('Kancil')),
-      body: _error != null && notes == null
-          ? Center(
-              child: Padding(
-                padding: const EdgeInsets.all(32),
-                child: Text(
-                  'Could not read your notes.\n$_error',
-                  textAlign: TextAlign.center,
-                ),
-              ),
-            )
-          : notes == null
-          ? const Center(child: CircularProgressIndicator())
-          : notes.isEmpty
-          ? const _EmptyState()
-          : ListView.separated(
-              padding: const EdgeInsets.only(bottom: 96),
-              // The greeting comes first, then one tile per note.
-              itemCount: notes.length + 1,
-              separatorBuilder: (_, i) =>
-                  i == 0 ? const SizedBox.shrink() : const Divider(height: 1),
-              itemBuilder: (context, i) => i == 0
-                  ? _Greeting(noteCount: notes.length)
-                  : _NoteTile(
-                      note: notes[i - 1],
-                      onTap: () => _open(notes[i - 1]),
-                    ),
-            ),
+      body: Stack(
+        children: [
+          const Positioned.fill(child: BatikBackground()),
+          Positioned.fill(child: _body(notes)),
+        ],
+      ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _open(Note.empty(), isNew: true),
         icon: const Icon(Icons.add),

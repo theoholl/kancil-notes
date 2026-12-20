@@ -1,0 +1,150 @@
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:kancil/models/block.dart';
+import 'package:kancil/models/note.dart';
+import 'package:kancil/storage/note_store.dart';
+
+void main() {
+  group('Note JSON', () {
+    test('round-trips title and text blocks', () {
+      final note = Note(
+        id: 'n1',
+        title: 'Groceries & ideas',
+        blocks: [
+          TextBlock(text: 'Things for the weekend.'),
+          TextBlock(text: 'Second block'),
+        ],
+      );
+      final copy = decodeNote('n1', encodeNote(note))!;
+      expect(copy.title, 'Groceries & ideas');
+      expect(copy.blocks.map((b) => (b as TextBlock).text), [
+        'Things for the weekend.',
+        'Second block',
+      ]);
+      expect(copy.created.toUtc(), note.created.toUtc());
+    });
+
+    test('writes the format from the plan, without in-memory ids', () {
+      final note = Note(
+        id: 'n1',
+        title: 'T',
+        blocks: [TextBlock(text: 'Hi')],
+      );
+      final json = jsonDecode(encodeNote(note)) as Map<String, dynamic>;
+      expect(json['version'], Note.formatVersion);
+      expect(json['blocks'], [
+        {'type': 'text', 'text': 'Hi'},
+      ]);
+      expect(json.containsKey('id'), isFalse);
+    });
+
+    test('keeps blocks and fields it does not understand', () {
+      const source = '''
+      {
+        "title": "Groceries",
+        "blocks": [
+          { "type": "text", "text": "Hello", "styles": [{"start": 0, "end": 5, "bold": true}] },
+          { "type": "checklist", "items": [ { "text": "Milk", "checked": true } ] }
+        ]
+      }''';
+      final note = decodeNote('n', source)!;
+      expect(note.blocks[0], isA<TextBlock>());
+      expect(note.blocks[1], isA<UnknownBlock>());
+      expect(note.blocks[1].type, 'checklist');
+
+      final again = jsonDecode(encodeNote(note)) as Map<String, dynamic>;
+      expect(again['blocks'][0]['styles'], [
+        {'start': 0, 'end': 5, 'bold': true},
+      ]);
+      expect(again['blocks'][1], {
+        'type': 'checklist',
+        'items': [
+          {'text': 'Milk', 'checked': true},
+        ],
+      });
+    });
+
+    test('returns null for a damaged file', () {
+      expect(decodeNote('x', '{not json'), isNull);
+      expect(decodeNote('x', '[1, 2]'), isNull);
+    });
+  });
+
+  group('Block operations', () {
+    late Note note;
+    late List<TextBlock> b;
+
+    setUp(() {
+      b = [TextBlock(text: 'a'), TextBlock(text: 'b'), TextBlock(text: 'c')];
+      note = Note(id: 'n', blocks: List.of(b));
+    });
+
+    List<String> texts() =>
+        note.blocks.map((x) => (x as TextBlock).text).toList();
+
+    test('insert at end and at a position', () {
+      note.insertTextBlock().text = 'd';
+      note.insertTextBlock(0).text = 'z';
+      expect(texts(), ['z', 'a', 'b', 'c', 'd']);
+    });
+
+    test('remove returns the old index', () {
+      expect(note.removeBlock(b[1].id), 1);
+      expect(note.removeBlock('missing'), -1);
+      expect(texts(), ['a', 'c']);
+    });
+
+    test('move down, up and past the end', () {
+      note.moveBlock(0, 2);
+      expect(texts(), ['b', 'c', 'a']);
+      note.moveBlock(2, 0);
+      expect(texts(), ['a', 'b', 'c']);
+      note.moveBlock(0, 99);
+      expect(texts(), ['b', 'c', 'a']);
+    });
+  });
+
+  group('Display', () {
+    test('uses title, then first line, then Untitled', () {
+      expect(Note(id: 'n', title: ' Hi ').displayTitle, 'Hi');
+      expect(
+        Note(
+          id: 'n',
+          blocks: [TextBlock(text: 'First\nSecond')],
+        ).displayTitle,
+        'First',
+      );
+      expect(Note(id: 'n', blocks: [TextBlock()]).displayTitle, 'Untitled');
+    });
+
+    test('preview skips the line already used as the title', () {
+      final note = Note(
+        id: 'n',
+        blocks: [
+          TextBlock(text: 'First\nSecond'),
+          TextBlock(text: 'Third'),
+        ],
+      );
+      expect(note.preview, 'Second Third');
+    });
+
+    test('blank notes', () {
+      expect(Note.empty().isBlank, isTrue);
+      expect(
+        Note(
+          id: 'n',
+          blocks: [TextBlock(text: 'x')],
+        ).isBlank,
+        isFalse,
+      );
+      expect(Note(id: 'n', title: 'x').isBlank, isFalse);
+    });
+
+    test('note ids are unique and file-name safe', () {
+      final ids = {for (var i = 0; i < 200; i++) newNoteId()};
+      expect(ids.length, 200);
+      expect(ids.every((id) => RegExp(r'^[0-9a-z-]+$').hasMatch(id)), isTrue);
+    });
+  });
+}

@@ -1,12 +1,16 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart'
+    hide ReorderableDelayedDragStartListener;
 
 import '../models/block.dart';
+import 'reorder/reorderable_list.dart';
 import 'checklist_block_editor.dart';
 import 'text_block_editor.dart';
 
-enum _BlockAction { moveUp, moveDown, delete }
-
-/// One block in a note, with a drag handle and a menu.
+/// One block in a note, with a slim drag handle on its left.
+///
+/// Press and hold the handle to drag the block to a new place. The block's
+/// other actions (move up, move down, delete) appear in the note's title
+/// bar while the block is being edited; [onFocusChange] reports that.
 class BlockTile extends StatelessWidget {
   const BlockTile({
     super.key,
@@ -14,9 +18,9 @@ class BlockTile extends StatelessWidget {
     required this.index,
     required this.count,
     required this.onChanged,
-    required this.onDelete,
-    required this.onMove,
+    required this.onFocusChange,
     this.autofocus = false,
+    this.active = false,
   });
 
   final Block block;
@@ -24,83 +28,78 @@ class BlockTile extends StatelessWidget {
   final int count;
   final bool autofocus;
   final VoidCallback onChanged;
-  final VoidCallback onDelete;
-  final ValueChanged<int> onMove;
+  final ValueChanged<bool> onFocusChange;
+
+  /// Whether this block is being edited; its handle is highlighted.
+  final bool active;
+
+  /// Space between two blocks, the same for every kind of block.
+  static const gap = 8.0;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
+      padding: const EdgeInsets.only(bottom: gap),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          ReorderableDragStartListener(
+          ReorderableDelayedDragStartListener(
             index: index,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(4, 14, 4, 14),
-              child: Icon(
-                Icons.drag_indicator,
-                semanticLabel: 'Drag to reorder',
-                color: theme.colorScheme.onSurfaceVariant.withValues(
-                  alpha: 0.6,
+            // Not a Tooltip: its own long press would block dragging.
+            child: Semantics(
+              label: 'Drag handle',
+              hint: 'Hold to move the block',
+              child: MouseRegion(
+                key: const Key('block-handle'),
+                cursor: SystemMouseCursors.grab,
+                // No taller than the smallest block, so blocks set
+                // their own height and the gaps stay even.
+                child: SizedBox(
+                  width: 24,
+                  height: 48,
+                  child: Align(
+                    alignment: Alignment.topCenter,
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 14),
+                      child: Icon(
+                        Icons.drag_indicator,
+                        size: 20,
+                        color: active
+                            ? theme.colorScheme.primary
+                            : theme.colorScheme.onSurfaceVariant.withValues(
+                                alpha: 0.6,
+                              ),
+                      ),
+                    ),
+                  ),
                 ),
               ),
             ),
           ),
+          const SizedBox(width: 4),
           Expanded(
-            child: switch (block) {
-              final TextBlock b => TextBlockEditor(
-                key: Key('text-block-${block.id}'),
-                block: b,
-                autofocus: autofocus,
-                onChanged: onChanged,
-              ),
-              final ChecklistBlock b => ChecklistBlockEditor(
-                key: Key('checklist-block-${block.id}'),
-                block: b,
-                autofocus: autofocus,
-                onChanged: onChanged,
-              ),
-              final UnknownBlock b => _UnknownBlockView(block: b),
-            },
-          ),
-          PopupMenuButton<_BlockAction>(
-            tooltip: 'Block options',
-            icon: Icon(
-              Icons.more_vert,
-              color: theme.colorScheme.onSurfaceVariant,
+            child: Focus(
+              // Only listens: tells the note when this block is edited.
+              canRequestFocus: false,
+              skipTraversal: true,
+              onFocusChange: onFocusChange,
+              child: switch (block) {
+                final TextBlock b => TextBlockEditor(
+                  key: Key('text-block-${block.id}'),
+                  block: b,
+                  autofocus: autofocus,
+                  onChanged: onChanged,
+                ),
+                final ChecklistBlock b => ChecklistBlockEditor(
+                  key: Key('checklist-block-${block.id}'),
+                  block: b,
+                  autofocus: autofocus,
+                  onChanged: onChanged,
+                ),
+                final UnknownBlock b => _UnknownBlockView(block: b),
+              },
             ),
-            onSelected: (action) => switch (action) {
-              _BlockAction.moveUp => onMove(index - 1),
-              _BlockAction.moveDown => onMove(index + 1),
-              _BlockAction.delete => onDelete(),
-            },
-            itemBuilder: (context) => [
-              PopupMenuItem(
-                value: _BlockAction.moveUp,
-                enabled: index > 0,
-                child: const ListTile(
-                  leading: Icon(Icons.arrow_upward),
-                  title: Text('Move up'),
-                ),
-              ),
-              PopupMenuItem(
-                value: _BlockAction.moveDown,
-                enabled: index < count - 1,
-                child: const ListTile(
-                  leading: Icon(Icons.arrow_downward),
-                  title: Text('Move down'),
-                ),
-              ),
-              const PopupMenuItem(
-                value: _BlockAction.delete,
-                child: ListTile(
-                  leading: Icon(Icons.delete_outline),
-                  title: Text('Delete block'),
-                ),
-              ),
-            ],
           ),
         ],
       ),
@@ -117,7 +116,6 @@ class _UnknownBlockView extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Container(
-      margin: const EdgeInsets.symmetric(vertical: 6),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: theme.colorScheme.surfaceContainerHighest,

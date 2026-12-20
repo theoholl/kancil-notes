@@ -1,13 +1,16 @@
 import 'package:flutter/services.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart'
+    hide ReorderableList, ReorderableDelayedDragStartListener;
 
 import '../models/block.dart';
+import 'reorder/reorderable_list.dart';
 
 /// Edits a checklist block: one row per item, each with a checkbox and its
 /// own standard text field.
 ///
 /// Enter adds an item below (taking any text after the cursor with it), and
-/// Backspace on an empty item removes it and moves to the item above.
+/// Backspace on an empty item removes it and moves to the item above. Press
+/// and hold an item's checkbox to drag the item to a new place.
 class ChecklistBlockEditor extends StatefulWidget {
   const ChecklistBlockEditor({
     super.key,
@@ -40,6 +43,15 @@ class _ChecklistBlockEditorState extends State<ChecklistBlockEditor> {
       onKeyEvent: (node, event) => _onKey(item, event),
     ),
   );
+
+  @override
+  void initState() {
+    super.initState();
+    // See TextBlockEditor: autofocus alone does not move focus here.
+    if (widget.autofocus) {
+      _focus(_items.first, offset: _items.first.text.length);
+    }
+  }
 
   @override
   void dispose() {
@@ -124,26 +136,39 @@ class _ChecklistBlockEditorState extends State<ChecklistBlockEditor> {
         borderRadius: BorderRadius.circular(8),
       ),
       padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Column(
-        children: [
-          for (final (i, item) in _items.indexed)
-            _ItemRow(
-              key: ValueKey(item.id),
-              item: item,
-              controller: _controller(item),
-              focusNode: _focusNode(item),
-              autofocus: widget.autofocus && i == 0,
-              onChecked: (value) {
-                setState(() => item.checked = value);
-                widget.onChanged();
-              },
-              onChanged: (value) {
-                item.text = value;
-                widget.onChanged();
-              },
-              onSubmitted: () => _onSubmitted(item),
-            ),
-        ],
+      child: ReorderableList(
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        itemCount: _items.length,
+        onReorderItem: (from, to) {
+          setState(() => widget.block.moveItem(from, to));
+          widget.onChanged();
+        },
+        proxyDecorator: (child, index, animation) => Material(
+          elevation: 4,
+          color: theme.colorScheme.surfaceContainerHigh,
+          borderRadius: BorderRadius.circular(8),
+          child: child,
+        ),
+        itemBuilder: (context, i) {
+          final item = _items[i];
+          return _ItemRow(
+            key: ValueKey(item.id),
+            index: i,
+            item: item,
+            controller: _controller(item),
+            focusNode: _focusNode(item),
+            onChecked: (value) {
+              setState(() => item.checked = value);
+              widget.onChanged();
+            },
+            onChanged: (value) {
+              item.text = value;
+              widget.onChanged();
+            },
+            onSubmitted: () => _onSubmitted(item),
+          );
+        },
       ),
     );
   }
@@ -152,19 +177,19 @@ class _ChecklistBlockEditorState extends State<ChecklistBlockEditor> {
 class _ItemRow extends StatelessWidget {
   const _ItemRow({
     super.key,
+    required this.index,
     required this.item,
     required this.controller,
     required this.focusNode,
-    required this.autofocus,
     required this.onChecked,
     required this.onChanged,
     required this.onSubmitted,
   });
 
+  final int index;
   final ChecklistItem item;
   final TextEditingController controller;
   final FocusNode focusNode;
-  final bool autofocus;
   final ValueChanged<bool> onChecked;
   final ValueChanged<String> onChanged;
   final VoidCallback onSubmitted;
@@ -176,15 +201,18 @@ class _ItemRow extends StatelessWidget {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Checkbox(
-          value: item.checked,
-          onChanged: (value) => onChecked(value ?? false),
+        // Tap to tick; press and hold to drag the item.
+        ReorderableDelayedDragStartListener(
+          index: index,
+          child: Checkbox(
+            value: item.checked,
+            onChanged: (value) => onChecked(value ?? false),
+          ),
         ),
         Expanded(
           child: TextField(
             controller: controller,
             focusNode: focusNode,
-            autofocus: autofocus,
             // Wraps long items, but Enter adds a new item instead of a line.
             maxLines: null,
             keyboardType: TextInputType.text,

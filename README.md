@@ -7,9 +7,10 @@ A note is a stack of separate blocks, and each note is saved as a readable
 JSON file on your device.
 
 <p>
-  <img src="docs/screenshots/notes-list.png" width="240" alt="The list of notes">
-  <img src="docs/screenshots/note.png" width="240" alt="A note with three text blocks">
-  <img src="docs/screenshots/checklist.png" width="240" alt="A note with a text block and a checklist">
+  <img src="docs/screenshots/notes-list.png" width="200" alt="The list of notes">
+  <img src="docs/screenshots/note.png" width="200" alt="A note with text blocks and a checklist">
+  <img src="docs/screenshots/editing-block.png" width="200" alt="Editing a block, with its actions in the title bar">
+  <img src="docs/screenshots/add-block.png" width="200" alt="Choosing a block type to add">
 </p>
 
 ## What works today
@@ -19,9 +20,12 @@ JSON file on your device.
 - Plain text blocks, edited with Flutter's standard text field; a block can
   hold several paragraphs
 - Checklist blocks: Enter adds an item (splitting the text at the cursor),
-  Backspace on an empty item removes it, ticked items are struck through
-- Adding, deleting (with undo) and reordering blocks, by dragging the handle
-  or with the block menu
+  Backspace on an empty item removes it, ticked items are struck through,
+  and pressing and holding a checkbox drags its item to a new place
+- Adding, deleting (with undo) and reordering blocks. Press and hold a
+  block's slim handle on the left to drag it. While you edit a block, the
+  title bar shows add (a text or checklist block below), move up, move
+  down, delete and done for that block. New blocks get the cursor right away
 - Automatic saving, one JSON file per note
 
 Next on the plan: bold and italic, bullet points, links,

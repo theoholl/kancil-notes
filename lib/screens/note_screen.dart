@@ -1,6 +1,9 @@
 import 'dart:async';
 
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart'
+    hide ReorderableList, SliverReorderableList;
+
+import '../widgets/reorder/reorderable_list.dart';
 
 import '../models/block.dart';
 import '../models/note.dart';
@@ -46,6 +49,16 @@ class _NoteScreenState extends State<NoteScreen> {
 
   /// The block that should take focus when it is first built.
   String? _focusBlockId;
+
+  /// The block being edited, whose actions show in the title bar.
+  String? _activeBlockId;
+
+  /// True while the "add block" menu is open, which takes focus from the
+  /// block for a moment; the block stays active meanwhile.
+  bool _choosingBlockType = false;
+
+  /// The block that holds keyboard focus right now, if any.
+  String? _focusedBlockId;
 
   Note get _note => widget.note;
 
@@ -93,11 +106,12 @@ class _NoteScreenState extends State<NoteScreen> {
     await widget.store.save(_note);
   }
 
-  void _addBlock({bool checklist = false}) {
+  /// Adds a block at [index] (the end by default) and puts the cursor in it.
+  void _addBlock({bool checklist = false, int? index}) {
     setState(() {
       final block = checklist
-          ? _note.insertChecklistBlock()
-          : _note.insertTextBlock();
+          ? _note.insertChecklistBlock(index)
+          : _note.insertTextBlock(index);
       _focusBlockId = block.id;
     });
     _changed();
@@ -113,6 +127,10 @@ class _NoteScreenState extends State<NoteScreen> {
     messenger.showSnackBar(
       SnackBar(
         content: const Text('Block deleted'),
+        // A snack bar with an action stays until dismissed unless told
+        // otherwise; this one should go away on its own.
+        persist: false,
+        duration: const Duration(seconds: 4),
         action: SnackBarAction(
           label: 'Undo',
           onPressed: () {
@@ -133,6 +151,143 @@ class _NoteScreenState extends State<NoteScreen> {
   void _moveBlock(int from, int to) {
     setState(() => _note.moveBlock(from, to));
     _changed();
+  }
+
+  void _onBlockFocusChange(Block block, bool focused) {
+    if (focused) {
+      _focusedBlockId = block.id;
+    } else if (_focusedBlockId == block.id) {
+      _focusedBlockId = null;
+    }
+    if (focused) {
+      if (_activeBlockId != block.id) setState(() => _activeBlockId = block.id);
+    } else if (_activeBlockId == block.id && !_choosingBlockType) {
+      setState(() => _activeBlockId = null);
+    }
+  }
+
+  Block? get _activeBlock {
+    final id = _activeBlockId;
+    if (id == null) return null;
+    for (final b in _note.blocks) {
+      if (b.id == id) return b;
+    }
+    return null;
+  }
+
+  void _moveActive(int delta) {
+    final block = _activeBlock;
+    if (block == null) return;
+    final from = _note.blocks.indexOf(block);
+    final to = from + delta;
+    if (to < 0 || to >= _note.blocks.length) return;
+    _moveBlock(from, to);
+  }
+
+  void _deleteActive() {
+    final block = _activeBlock;
+    if (block == null) return;
+    FocusScope.of(context).unfocus();
+    setState(() => _activeBlockId = null);
+    _deleteBlock(block);
+  }
+
+  /// Asks for a block type, then adds that block below the edited one.
+  Future<void> _addBelowActive(BuildContext buttonContext) async {
+    final block = _activeBlock;
+    if (block == null) return;
+    final button = buttonContext.findRenderObject()! as RenderBox;
+    final overlay =
+        Overlay.of(buttonContext).context.findRenderObject()! as RenderBox;
+    final position = RelativeRect.fromRect(
+      Rect.fromPoints(
+        button.localToGlobal(Offset.zero, ancestor: overlay),
+        button.localToGlobal(
+          button.size.bottomRight(Offset.zero),
+          ancestor: overlay,
+        ),
+      ),
+      Offset.zero & overlay.size,
+    );
+    _choosingBlockType = true;
+    final checklist = await showMenu<bool>(
+      context: context,
+      position: position,
+      items: const [
+        PopupMenuItem(
+          value: false,
+          child: ListTile(leading: Icon(Icons.notes), title: Text('Text')),
+        ),
+        PopupMenuItem(
+          value: true,
+          child: ListTile(
+            leading: Icon(Icons.checklist),
+            title: Text('Checklist'),
+          ),
+        ),
+      ],
+    );
+    _choosingBlockType = false;
+    if (!mounted) return;
+    if (checklist == null) {
+      // Cancelled: focus usually returns to the block; follow wherever it is.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) setState(() => _activeBlockId = _focusedBlockId);
+      });
+      return;
+    }
+    final index = _note.blocks.indexOf(block);
+    _addBlock(checklist: checklist, index: index < 0 ? null : index + 1);
+  }
+
+  void _doneEditing() {
+    FocusScope.of(context).unfocus();
+    setState(() => _activeBlockId = null);
+  }
+
+  List<Widget> _appBarActions() {
+    final active = _activeBlock;
+    if (active == null) {
+      return [
+        IconButton(
+          tooltip: 'Delete note',
+          icon: const Icon(Icons.delete_outline),
+          onPressed: _deleteNote,
+        ),
+      ];
+    }
+    final index = _note.blocks.indexOf(active);
+    return [
+      Builder(
+        builder: (buttonContext) => IconButton(
+          tooltip: 'Add block below',
+          icon: const Icon(Icons.add),
+          onPressed: () => _addBelowActive(buttonContext),
+        ),
+      ),
+      IconButton(
+        tooltip: 'Move block up',
+        icon: const Icon(Icons.arrow_upward),
+        onPressed: index > 0 ? () => _moveActive(-1) : null,
+      ),
+      IconButton(
+        tooltip: 'Move block down',
+        icon: const Icon(Icons.arrow_downward),
+        onPressed: index < _note.blocks.length - 1
+            ? () => _moveActive(1)
+            : null,
+      ),
+      IconButton(
+        tooltip: 'Delete block',
+        icon: const Icon(Icons.delete_outline),
+        onPressed: _deleteActive,
+      ),
+      IconButton(
+        tooltip: 'Done',
+        icon: const Icon(Icons.check),
+        onPressed: _doneEditing,
+      ),
+    ];
   }
 
   Future<void> _deleteNote() async {
@@ -160,78 +315,113 @@ class _NoteScreenState extends State<NoteScreen> {
     if (mounted) Navigator.of(context).pop();
   }
 
+  /// Lifts the block being dragged with a soft shadow.
+  Widget _dragProxy(Widget child, int index, Animation<double> animation) {
+    return AnimatedBuilder(
+      animation: animation,
+      builder: (context, child) => Material(
+        elevation: Curves.easeInOut.transform(animation.value) * 4,
+        color: Colors.transparent,
+        shadowColor: Theme.of(context).colorScheme.shadow,
+        borderRadius: BorderRadius.circular(8),
+        child: child,
+      ),
+      child: child,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final blocks = _note.blocks;
     return Scaffold(
       appBar: AppBar(
+        // Tapping these must not count as tapping outside the text field,
+        // which would end editing before the button acts.
         actions: [
-          IconButton(
-            tooltip: 'Delete note',
-            icon: const Icon(Icons.delete_outline),
-            onPressed: _deleteNote,
+          TextFieldTapRegion(
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: _appBarActions(),
+            ),
           ),
         ],
       ),
-      body: ReorderableListView.builder(
-        buildDefaultDragHandles: false,
-        padding: const EdgeInsets.fromLTRB(8, 0, 8, 120),
-        header: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-          child: TextField(
-            key: const Key('note-title'),
-            controller: _title,
-            style: theme.textTheme.headlineSmall,
-            textCapitalization: TextCapitalization.sentences,
-            decoration: const InputDecoration(
-              hintText: 'Title',
-              border: InputBorder.none,
+      body: CustomScrollView(
+        slivers: [
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(4, 0, 16, 0),
+            sliver: SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(44, 8, 0, 8),
+                child: TextField(
+                  key: const Key('note-title'),
+                  controller: _title,
+                  style: theme.textTheme.headlineSmall,
+                  textCapitalization: TextCapitalization.sentences,
+                  decoration: const InputDecoration(
+                    hintText: 'Title',
+                    border: InputBorder.none,
+                  ),
+                  onChanged: (value) {
+                    _note.title = value;
+                    _changed();
+                  },
+                ),
+              ),
             ),
-            onChanged: (value) {
-              _note.title = value;
-              _changed();
-            },
           ),
-        ),
-        itemCount: blocks.length,
-        onReorderItem: _moveBlock,
-        itemBuilder: (context, i) {
-          final block = blocks[i];
-          final autofocus = block.id == _focusBlockId;
-          if (autofocus) _focusBlockId = null;
-          return BlockTile(
-            key: ValueKey(block.id),
-            block: block,
-            index: i,
-            count: blocks.length,
-            autofocus: autofocus,
-            onChanged: _changed,
-            onDelete: () => _deleteBlock(block),
-            onMove: (to) => _moveBlock(i, to),
-          );
-        },
-        footer: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-          child: Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              OutlinedButton.icon(
-                key: const Key('add-text-block'),
-                onPressed: _addBlock,
-                icon: const Icon(Icons.notes),
-                label: const Text('Text'),
-              ),
-              OutlinedButton.icon(
-                key: const Key('add-checklist-block'),
-                onPressed: () => _addBlock(checklist: true),
-                icon: const Icon(Icons.checklist),
-                label: const Text('Checklist'),
-              ),
-            ],
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(4, 0, 16, 0),
+            sliver: SliverReorderableList(
+              itemCount: blocks.length,
+              onReorderItem: _moveBlock,
+              proxyDecorator: _dragProxy,
+              itemBuilder: (context, i) {
+                final block = blocks[i];
+                final autofocus = block.id == _focusBlockId;
+                if (autofocus) _focusBlockId = null;
+                return BlockTile(
+                  key: ValueKey(block.id),
+                  block: block,
+                  index: i,
+                  count: blocks.length,
+                  autofocus: autofocus,
+                  active: block.id == _activeBlockId,
+                  onChanged: _changed,
+                  onFocusChange: (focused) =>
+                      _onBlockFocusChange(block, focused),
+                );
+              },
+            ),
           ),
-        ),
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(4, 0, 16, 120),
+            sliver: SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(28, 0, 0, 0),
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    OutlinedButton.icon(
+                      key: const Key('add-text-block'),
+                      onPressed: _addBlock,
+                      icon: const Icon(Icons.notes),
+                      label: const Text('Text'),
+                    ),
+                    OutlinedButton.icon(
+                      key: const Key('add-checklist-block'),
+                      onPressed: () => _addBlock(checklist: true),
+                      icon: const Icon(Icons.checklist),
+                      label: const Text('Checklist'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

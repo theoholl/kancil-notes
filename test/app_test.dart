@@ -7,19 +7,22 @@ import 'package:kancil/models/note.dart';
 import 'package:kancil/screens/note_screen.dart';
 import 'package:kancil/storage/note_store.dart';
 import 'package:kancil/widgets/checklist_block_editor.dart';
+import 'package:kancil/widgets/text_block_editor.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+/// The text fields of text blocks, in order.
 Finder blockFields() => find.descendant(
-  of: find.byType(ReorderableListView),
-  matching: find.byWidgetPredicate(
-    (w) => w is TextField && w.key != const Key('note-title'),
-  ),
+  of: find.byType(TextBlockEditor),
+  matching: find.byType(TextField),
 );
 
 List<String> savedTexts(MemoryNoteStore store, String id) {
   final json = jsonDecode(store.files[id]!) as Map<String, dynamic>;
-  return [for (final b in json['blocks'] as List) b['text'] as String];
+  return [
+    for (final b in json['blocks'] as List)
+      if (b['type'] == 'text') b['text'] as String,
+  ];
 }
 
 Future<void> waitForSave(WidgetTester tester) async {
@@ -27,14 +30,15 @@ Future<void> waitForSave(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
-Future<void> openMenuAction(
+/// Taps into block [blockIndex] to edit it, then taps a title bar action.
+Future<void> blockAction(
   WidgetTester tester,
   int blockIndex,
-  String label,
+  String tooltip,
 ) async {
-  await tester.tap(find.byTooltip('Block options').at(blockIndex));
+  await tester.tap(blockFields().at(blockIndex));
   await tester.pumpAndSettle();
-  await tester.tap(find.text(label));
+  await tester.tap(find.byTooltip(tooltip));
   await tester.pumpAndSettle();
 }
 
@@ -60,6 +64,19 @@ void main() {
     await tester.tap(find.byKey(const Key('add-text-block')));
     await tester.pumpAndSettle();
     expect(blockFields(), findsNWidgets(2));
+    expect(
+      tester
+          .widget<EditableText>(
+            find.descendant(
+              of: blockFields().at(1),
+              matching: find.byType(EditableText),
+            ),
+          )
+          .focusNode
+          .hasFocus,
+      isTrue,
+      reason: 'a new block gets the cursor',
+    );
     await tester.enterText(blockFields().at(1), 'Milk and bread');
     await waitForSave(tester);
 
@@ -147,24 +164,122 @@ void main() {
       expect(find.text('three'), findsOneWidget);
     });
 
-    testWidgets('moves blocks with the menu', (tester) async {
+    testWidgets('shows block actions only while a block is edited', (
+      tester,
+    ) async {
       await openNote(tester);
-      await openMenuAction(tester, 0, 'Move down');
+      expect(find.byTooltip('Delete note'), findsOneWidget);
+      expect(find.byTooltip('Delete block'), findsNothing);
+
+      await tester.tap(blockFields().at(1));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Delete note'), findsNothing);
+      expect(find.byTooltip('Move block up'), findsOneWidget);
+      expect(find.byTooltip('Move block down'), findsOneWidget);
+      expect(find.byTooltip('Delete block'), findsOneWidget);
+      final handles = tester
+          .widgetList<Icon>(find.byIcon(Icons.drag_indicator))
+          .map((i) => i.color)
+          .toList();
+      expect(handles[1], isNot(handles[0]), reason: 'active handle stands out');
+
+      await tester.tap(find.byTooltip('Done'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Delete note'), findsOneWidget);
+      expect(find.byTooltip('Delete block'), findsNothing);
+    });
+
+    testWidgets('adds a block of the chosen type below the edited one', (
+      tester,
+    ) async {
+      await openNote(tester);
+      await tester.tap(blockFields().at(0));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Add block below'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(PopupMenuItem<bool>, 'Checklist'));
+      await tester.pumpAndSettle();
+
+      // The new checklist sits between "one" and "two" and has the cursor.
+      final list = find.byType(ChecklistBlockEditor);
+      expect(list, findsOneWidget);
+      expect(
+        tester.getTopLeft(list).dy,
+        allOf(
+          greaterThan(tester.getTopLeft(find.text('one')).dy),
+          lessThan(tester.getTopLeft(find.text('two')).dy),
+        ),
+      );
+      final field = tester.widget<TextField>(checklistFields().first);
+      expect(field.focusNode!.hasFocus, isTrue);
+      expect(find.byTooltip('Delete block'), findsOneWidget);
+
+      await tester.enterText(checklistFields().first, 'Milk');
+      await waitForSave(tester);
+      final json = jsonDecode(store.files['n1']!) as Map<String, dynamic>;
+      expect(
+        [for (final b in json['blocks'] as List) b['type']],
+        ['text', 'checklist', 'text', 'text'],
+      );
+
+      // Then a text block below the checklist.
+      await tester.tap(find.byTooltip('Add block below'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(PopupMenuItem<bool>, 'Text'));
+      await tester.pumpAndSettle();
+      await tester.enterText(blockFields().at(1), 'after the list');
+      await waitForSave(tester);
+      expect(savedTexts(store, 'n1').where((t) => t.isNotEmpty).toList(), [
+        'one',
+        'after the list',
+        'two',
+        'three',
+      ]);
+    });
+
+    testWidgets('closing the add menu keeps the block active', (tester) async {
+      await openNote(tester);
+      await tester.tap(blockFields().at(0));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Add block below'));
+      await tester.pumpAndSettle();
+      await tester.tapAt(const Offset(10, 590));
+      await tester.pumpAndSettle();
+      expect(blockFields(), findsNWidgets(3));
+      expect(find.byTooltip('Delete block'), findsOneWidget);
+    });
+
+    testWidgets('moves the edited block with the title bar', (tester) async {
+      await openNote(tester);
+      await blockAction(tester, 0, 'Move block down');
       await waitForSave(tester);
       expect(savedTexts(store, 'n1'), ['two', 'one', 'three']);
 
-      await openMenuAction(tester, 2, 'Move up');
+      // The block stays in edit mode, so it can move again.
+      await tester.tap(find.byTooltip('Move block down'));
+      await tester.pumpAndSettle();
       await waitForSave(tester);
       expect(savedTexts(store, 'n1'), ['two', 'three', 'one']);
+      final last = tester.widget<IconButton>(
+        find.widgetWithIcon(IconButton, Icons.arrow_downward),
+      );
+      expect(last.onPressed, isNull, reason: 'already at the bottom');
+
+      await tester.tap(find.byTooltip('Move block up'));
+      await tester.pumpAndSettle();
+      await waitForSave(tester);
+      expect(savedTexts(store, 'n1'), ['two', 'one', 'three']);
     });
 
     testWidgets('reorders blocks by dragging the handle', (tester) async {
       await openNote(tester);
-      final handle = find.byIcon(Icons.drag_indicator).first;
+      final handle = find.byKey(const Key('block-handle')).first;
       final drag = await tester.startGesture(tester.getCenter(handle));
-      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump(const Duration(milliseconds: 300));
       for (var i = 0; i < 10; i++) {
-        await drag.moveBy(const Offset(0, 20));
+        await drag.moveBy(const Offset(0, 40));
         await tester.pump(const Duration(milliseconds: 16));
       }
       await drag.up();
@@ -174,9 +289,51 @@ void main() {
       expect(savedTexts(store, 'n1').toSet(), {'one', 'two', 'three'});
     });
 
+    testWidgets('a block passes a taller last block at its middle', (
+      tester,
+    ) async {
+      // Flutter's own list needs the dragged block's top edge to pass the
+      // middle of the block below; with a tall last block that meant
+      // dragging almost all the way past it.
+      await store.save(
+        Note(
+          id: 'n1',
+          title: 'Plan',
+          blocks: [
+            TextBlock(text: 'one'),
+            TextBlock(text: 'two'),
+            TextBlock(text: 'tall\n2\n3\n4\n5\n6'),
+          ],
+        ),
+      );
+      await openNote(tester);
+      final talls = tester.getSize(find.byType(TextBlockEditor).last).height;
+      expect(talls, greaterThan(150));
+
+      final drag = await tester.startGesture(
+        tester.getCenter(find.byKey(const Key('block-handle')).at(1)),
+      );
+      await tester.pump(const Duration(milliseconds: 600));
+      // Move a bit more than half the tall block's height, well short of
+      // its full height.
+      final distance = talls / 2 + 12;
+      for (var moved = 0.0; moved < distance; moved += 6) {
+        await drag.moveBy(const Offset(0, 6));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await drag.up();
+      await tester.pumpAndSettle();
+      await waitForSave(tester);
+      expect(savedTexts(store, 'n1').map((t) => t.split('\n').first), [
+        'one',
+        'tall',
+        'two',
+      ]);
+    });
+
     testWidgets('deletes a block and undoes it', (tester) async {
       await openNote(tester);
-      await openMenuAction(tester, 1, 'Delete block');
+      await blockAction(tester, 1, 'Delete block');
       expect(find.text('two'), findsNothing);
       await waitForSave(tester);
       expect(savedTexts(store, 'n1'), ['one', 'three']);
@@ -185,6 +342,17 @@ void main() {
       await tester.pumpAndSettle();
       await waitForSave(tester);
       expect(savedTexts(store, 'n1'), ['one', 'two', 'three']);
+    });
+
+    testWidgets('the undo bar goes away on its own', (tester) async {
+      await openNote(tester);
+      await blockAction(tester, 1, 'Delete block');
+      expect(find.text('Undo'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      expect(find.text('Undo'), findsNothing);
+      await waitForSave(tester);
+      expect(savedTexts(store, 'n1'), ['one', 'three']);
     });
 
     testWidgets('deletes the note after confirming', (tester) async {
@@ -293,6 +461,51 @@ void checklistTests() {
       ]);
       final field = tester.widget<TextField>(checklistFields().first);
       expect(field.style!.decoration, TextDecoration.lineThrough);
+    });
+
+    testWidgets('holding a checkbox drags the item to a new place', (
+      tester,
+    ) async {
+      store = MemoryNoteStore();
+      await store.save(
+        Note(
+          id: 'c1',
+          title: 'Shop',
+          blocks: [
+            ChecklistBlock(
+              items: [
+                ChecklistItem(text: 'Milk'),
+                ChecklistItem(text: 'Bread'),
+                ChecklistItem(text: 'Tempeh'),
+              ],
+            ),
+          ],
+        ),
+      );
+      await tester.pumpWidget(KancilApp(store: store));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Shop'));
+      await tester.pumpAndSettle();
+
+      final drag = await tester.startGesture(
+        tester.getCenter(find.byType(Checkbox).first),
+      );
+      await tester.pump(const Duration(milliseconds: 600));
+      for (var i = 0; i < 10; i++) {
+        await drag.moveBy(const Offset(0, 12));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await drag.up();
+      await tester.pumpAndSettle();
+      await waitForSave(tester);
+      final texts = savedItems(store, 'c1').map((i) => i['text']).toList();
+      expect(texts.first, isNot('Milk'));
+      expect(texts.toSet(), {'Milk', 'Bread', 'Tempeh'});
+      expect(
+        savedItems(store, 'c1').every((i) => i['checked'] == false),
+        isTrue,
+        reason: 'holding the checkbox must not tick it',
+      );
     });
 
     testWidgets('a new note with an empty checklist is not kept', (

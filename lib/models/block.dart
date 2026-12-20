@@ -138,6 +138,13 @@ class ChecklistBlock extends Block {
     return next;
   }
 
+  /// Moves the item at [from] so that it ends up at position [to].
+  void moveItem(int from, int to) {
+    if (from == to) return;
+    final item = items.removeAt(from);
+    items.insert(to.clamp(0, items.length), item);
+  }
+
   /// Removes item [index] unless it is the only one. Returns whether it did.
   bool removeItem(int index) {
     if (items.length <= 1) return false;

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models/note.dart';
 import '../storage/note_store.dart';
+import '../widgets/kancil_mascot.dart';
 import 'note_screen.dart';
 
 /// The home screen: every note, most recently changed first.
@@ -80,10 +81,16 @@ class _NotesListScreenState extends State<NotesListScreen> {
           ? const _EmptyState()
           : ListView.separated(
               padding: const EdgeInsets.only(bottom: 96),
-              itemCount: notes.length,
-              separatorBuilder: (_, _) => const Divider(height: 1),
-              itemBuilder: (context, i) =>
-                  _NoteTile(note: notes[i], onTap: () => _open(notes[i])),
+              // The greeting comes first, then one tile per note.
+              itemCount: notes.length + 1,
+              separatorBuilder: (_, i) =>
+                  i == 0 ? const SizedBox.shrink() : const Divider(height: 1),
+              itemBuilder: (context, i) => i == 0
+                  ? _Greeting(noteCount: notes.length)
+                  : _NoteTile(
+                      note: notes[i - 1],
+                      onTap: () => _open(notes[i - 1]),
+                    ),
             ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _open(Note.empty(), isNew: true),
@@ -92,6 +99,68 @@ class _NotesListScreenState extends State<NotesListScreen> {
       ),
     );
   }
+}
+
+/// Kancil greets you at the top of the list.
+class _Greeting extends StatelessWidget {
+  const _Greeting({required this.noteCount});
+
+  final int noteCount;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: colors.surfaceContainerHigh,
+          borderRadius: BorderRadius.circular(24),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 16, 12, 12),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        greetingFor(DateTime.now()),
+                        style: theme.textTheme.titleLarge,
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        noteCount == 1
+                            ? 'You have 1 note.'
+                            : 'You have $noteCount notes.',
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              const KancilMascot(width: 112),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// "Good morning", "Good afternoon" or "Good evening" for the given time.
+String greetingFor(DateTime time) {
+  if (time.hour >= 5 && time.hour < 12) return 'Good morning';
+  if (time.hour >= 12 && time.hour < 18) return 'Good afternoon';
+  return 'Good evening';
 }
 
 class _NoteTile extends StatelessWidget {
@@ -133,12 +202,8 @@ class _EmptyState extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(
-              Icons.sticky_note_2_outlined,
-              size: 64,
-              color: theme.colorScheme.primary,
-            ),
-            const SizedBox(height: 16),
+            const KancilMascot(width: 200),
+            const SizedBox(height: 24),
             Text('No notes yet', style: theme.textTheme.titleLarge),
             const SizedBox(height: 8),
             Text(

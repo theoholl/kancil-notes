@@ -5,8 +5,10 @@ import 'package:kancil/main.dart';
 import 'package:kancil/models/block.dart';
 import 'package:kancil/models/note.dart';
 import 'package:kancil/screens/note_screen.dart';
+import 'package:kancil/screens/notes_list_screen.dart';
 import 'package:kancil/storage/note_store.dart';
 import 'package:kancil/widgets/checklist_block_editor.dart';
+import 'package:kancil/widgets/kancil_mascot.dart';
 import 'package:kancil/widgets/text_block_editor.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -49,6 +51,24 @@ void main() {
     await tester.pumpWidget(KancilApp(store: MemoryNoteStore()));
     await tester.pumpAndSettle();
     expect(find.text('No notes yet'), findsOneWidget);
+    expect(find.byType(KancilMascot), findsOneWidget);
+  });
+
+  testWidgets('Kancil greets you above the notes', (tester) async {
+    final store = MemoryNoteStore();
+    await store.save(Note(id: 'n1', title: 'Groceries'));
+    await tester.pumpWidget(KancilApp(store: store));
+    await tester.pumpAndSettle();
+    expect(find.byType(KancilMascot), findsOneWidget);
+    expect(find.text('You have 1 note.'), findsOneWidget);
+    expect(find.text('Groceries'), findsOneWidget);
+  });
+
+  test('greets by the time of day', () {
+    expect(greetingFor(DateTime(2026, 1, 1, 4, 59)), 'Good evening');
+    expect(greetingFor(DateTime(2026, 1, 1, 5)), 'Good morning');
+    expect(greetingFor(DateTime(2026, 1, 1, 12)), 'Good afternoon');
+    expect(greetingFor(DateTime(2026, 1, 1, 18)), 'Good evening');
   });
 
   testWidgets('creates a note, adds blocks and saves it', (tester) async {

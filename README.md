@@ -15,7 +15,8 @@ JSON file on your device.
 
 ## What works today
 
-- A list of notes, most recently changed first
+- A list of notes, most recently changed first, with Kancil, an origami
+  mouse-deer, greeting you at the top (and filling the empty list)
 - Opening a note shows its title and blocks
 - Plain text blocks, edited with Flutter's standard text field; a block can
   hold several paragraphs
@@ -30,6 +31,12 @@ JSON file on your device.
 
 Next on the plan: bold and italic, bullet points, links,
 galleries, tables, search and tags.
+
+## App icon
+
+The icon is drawn in `assets/icon/` as SVG: a round icon, a full-bleed
+version for masked web icons, and the foreground of the Android adaptive
+icon. The PNGs under `android/` and `web/` are rendered from those files.
 
 ## Note format
 

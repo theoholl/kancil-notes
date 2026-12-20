@@ -1,0 +1,17 @@
+<!-- Kancil app icon: an origami mouse-deer head. Part of Kancil, GPL-3.0. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="6 -20 200 200">
+  <polygon points="78,58 62,20 92,50" fill="#683F24" stroke="#683F24" stroke-width="0.6" stroke-linejoin="round"/>
+  <polygon points="132,58 150,18 116,50" fill="#8A5733" stroke="#8A5733" stroke-width="0.6" stroke-linejoin="round"/>
+  <polygon points="132,58 150,18 124,46" fill="#D59A66" stroke="#D59A66" stroke-width="0.6" stroke-linejoin="round"/>
+  <polygon points="70,62 105,40 105,105" fill="#D59A66" stroke="#D59A66" stroke-width="0.6" stroke-linejoin="round"/>
+  <polygon points="140,62 105,40 105,105" fill="#B47A4A" stroke="#B47A4A" stroke-width="0.6" stroke-linejoin="round"/>
+  <polygon points="70,62 80,110 105,105" fill="#8A5733" stroke="#8A5733" stroke-width="0.6" stroke-linejoin="round"/>
+  <polygon points="140,62 130,110 105,105" fill="#683F24" stroke="#683F24" stroke-width="0.6" stroke-linejoin="round"/>
+  <polygon points="80,110 105,105 105,140" fill="#E2CBA8" stroke="#E2CBA8" stroke-width="0.6" stroke-linejoin="round"/>
+  <polygon points="130,110 105,105 105,140" fill="#F4E4CB" stroke="#F4E4CB" stroke-width="0.6" stroke-linejoin="round"/>
+  <polygon points="98,134 112,134 105,142" fill="#3A2416" stroke="#3A2416" stroke-width="0.6" stroke-linejoin="round"/>
+  <circle cx="88" cy="82" r="6" fill="#3A2416"/>
+  <circle cx="89.98" cy="80.02" r="1.8" fill="#fff"/>
+  <circle cx="122" cy="82" r="6" fill="#3A2416"/>
+  <circle cx="123.98" cy="80.02" r="1.8" fill="#fff"/>
+</svg>

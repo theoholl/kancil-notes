@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart'
 import '../models/block.dart';
 import 'reorder/reorderable_list.dart';
 import 'checklist_block_editor.dart';
+import 'styled_text_controller.dart';
 import 'text_block_editor.dart';
 
 /// One block in a note, with a slim drag handle on its left.
@@ -21,6 +22,7 @@ class BlockTile extends StatelessWidget {
     required this.onFocusChange,
     this.autofocus = false,
     this.active = false,
+    this.formatTarget,
   });
 
   final Block block;
@@ -32,6 +34,9 @@ class BlockTile extends StatelessWidget {
 
   /// Whether this block is being edited; its handle is highlighted.
   final bool active;
+
+  /// Passed to text blocks for the note's formatting bar.
+  final ValueNotifier<StyledTextController?>? formatTarget;
 
   /// Space between two blocks, the same for every kind of block.
   static const gap = 8.0;
@@ -90,6 +95,7 @@ class BlockTile extends StatelessWidget {
                   block: b,
                   autofocus: autofocus,
                   onChanged: onChanged,
+                  formatTarget: formatTarget,
                 ),
                 final ChecklistBlock b => ChecklistBlockEditor(
                   key: Key('checklist-block-${block.id}'),

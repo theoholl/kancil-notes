@@ -11,6 +11,7 @@ JSON file on your device.
   <img src="docs/screenshots/note.png" width="200" alt="A note with text blocks and a checklist">
   <img src="docs/screenshots/editing-block.png" width="200" alt="Editing a block, with its actions in the title bar">
   <img src="docs/screenshots/add-block.png" width="200" alt="Choosing a block type to add">
+  <img src="docs/screenshots/formatting.png" width="200" alt="Bold and italic text, with the formatting bar">
 </p>
 
 ## What works today
@@ -18,8 +19,12 @@ JSON file on your device.
 - A list of notes, most recently changed first, with Kancil, an origami
   mouse-deer, greeting you at the top (and filling the empty list)
 - Opening a note shows its title and blocks
-- Plain text blocks, edited with Flutter's standard text field; a block can
+- Text blocks, edited with Flutter's standard text field; a block can
   hold several paragraphs
+- Bold and italic in text blocks. While you edit a text block, a bar with
+  **B** and *I* sits above the keyboard: select text and tap one to style it,
+  or tap one with nothing selected to style what you type next. Ctrl+B and
+  Ctrl+I work on a hardware keyboard
 - Checklist blocks: Enter adds an item (splitting the text at the cursor),
   Backspace on an empty item removes it, ticked items are struck through,
   and pressing and holding a checkbox drags its item to a new place
@@ -29,7 +34,7 @@ JSON file on your device.
   down, delete and done for that block. New blocks get the cursor right away
 - Automatic saving, one JSON file per note
 
-Next on the plan: bold and italic, bullet points, links,
+Next on the plan: bullet points, links,
 galleries, tables, search and tags.
 
 ## App icon
@@ -49,7 +54,8 @@ Each note is a file named `<id>.json`:
   "created": "2026-12-20T09:00:00.000Z",
   "updated": "2026-12-20T15:10:00.000Z",
   "blocks": [
-    { "type": "text", "text": "Things for the weekend." },
+    { "type": "text", "text": "Things for the weekend.",
+      "styles": [{ "style": "bold", "start": 0, "end": 6 }] },
     { "type": "checklist", "items": [
       { "text": "Milk", "checked": true },
       { "text": "Bread", "checked": false }
@@ -57,6 +63,11 @@ Each note is a file named `<id>.json`:
   ]
 }
 ```
+
+A text block keeps its text as plain text and lists bold and italic as
+ranges beside it, so any program can still read the words. `start` and `end`
+count UTF-16 code units (as Dart and JavaScript count string positions), and
+`end` is not included. The field is left out when nothing is styled.
 
 Block types and fields that this version does not understand are kept as
 they are when a note is saved, so files written by a newer Kancil are not
@@ -94,7 +105,8 @@ lib/
   models/                    Note and Block, and their JSON form
   storage/                   where notes are kept: files, browser, memory
   screens/                   notes list and note screen
-  widgets/                   block tile and text block editor
+  widgets/                   block tile, text block editor and its
+                             bold/italic text controller
 test/                        model, file storage and app tests
 ```
 

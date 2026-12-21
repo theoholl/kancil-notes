@@ -375,6 +375,96 @@ void main() {
       expect(savedTexts(store, 'n1'), ['one', 'three']);
     });
 
+    testWidgets('the bold button styles the selection and saves it', (
+      tester,
+    ) async {
+      await openNote(tester);
+      expect(find.byTooltip('Bold'), findsNothing);
+      await tester.tap(blockFields().at(1));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Bold'), findsOneWidget);
+      expect(find.byTooltip('Italic'), findsOneWidget);
+
+      final controller = tester
+          .widget<TextField>(blockFields().at(1))
+          .controller!;
+      controller.selection = const TextSelection(
+        baseOffset: 0,
+        extentOffset: 2,
+      );
+      await tester.pump();
+      await tester.tap(find.byTooltip('Bold'));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<IconButton>(find.byKey(const Key('format-bold')))
+            .isSelected,
+        isTrue,
+      );
+      await waitForSave(tester);
+      final json = jsonDecode(store.files['n1']!) as Map<String, dynamic>;
+      expect((json['blocks'] as List)[1], {
+        'type': 'text',
+        'text': 'two',
+        'styles': [
+          {'style': 'bold', 'start': 0, 'end': 2},
+        ],
+      });
+
+      // Reopened, the text is still bold.
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Plan'));
+      await tester.pumpAndSettle();
+      final field = tester.state<EditableTextState>(
+        find.descendant(
+          of: blockFields().at(1),
+          matching: find.byType(EditableText),
+        ),
+      );
+      final span = field.buildTextSpan();
+      final first = span.children!.first as TextSpan;
+      expect(first.text, 'tw');
+      expect(first.style!.fontWeight, FontWeight.bold);
+      expect((span.children![1] as TextSpan).style!.fontWeight, isNull);
+    });
+
+    testWidgets('Ctrl+I makes the selection italic', (tester) async {
+      await openNote(tester);
+      await tester.tap(blockFields().first);
+      await tester.pumpAndSettle();
+      final controller = tester
+          .widget<TextField>(blockFields().first)
+          .controller!;
+      controller.selection = const TextSelection(
+        baseOffset: 0,
+        extentOffset: 3,
+      );
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyI);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await waitForSave(tester);
+      final json = jsonDecode(store.files['n1']!) as Map<String, dynamic>;
+      expect((json['blocks'] as List)[0]['styles'], [
+        {'style': 'italic', 'start': 0, 'end': 3},
+      ]);
+    });
+
+    testWidgets('the formatting bar goes away when editing is done', (
+      tester,
+    ) async {
+      await openNote(tester);
+      await tester.tap(blockFields().first);
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Bold'), findsOneWidget);
+      await tester.tap(find.byTooltip('Done'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Bold'), findsNothing);
+      // And when the edited block is deleted.
+      await blockAction(tester, 0, 'Delete block');
+      expect(find.byTooltip('Bold'), findsNothing);
+    });
+
     testWidgets('deletes the note after confirming', (tester) async {
       await openNote(tester);
       await tester.tap(find.byTooltip('Delete note'));

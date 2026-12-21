@@ -1,40 +1,74 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../models/block.dart';
+import '../models/inline_styles.dart';
+import 'styled_text_controller.dart';
 
-/// Edits a plain text block with Flutter's standard text field, so the
-/// platform keyboard, autocorrect and selection all work as usual.
+/// Edits a text block with Flutter's standard text field, so the platform
+/// keyboard, autocorrect and selection all work as usual. Parts of the
+/// text can be bold or italic.
 class TextBlockEditor extends StatefulWidget {
   const TextBlockEditor({
     super.key,
     required this.block,
     required this.onChanged,
     this.autofocus = false,
+    this.formatTarget,
   });
 
   final TextBlock block;
   final VoidCallback onChanged;
   final bool autofocus;
 
+  /// Holds the controller of the text block being edited, so the note's
+  /// formatting bar can act on it. Set while this block has focus. The
+  /// note clears it when it removes a block.
+  final ValueNotifier<StyledTextController?>? formatTarget;
+
   @override
   State<TextBlockEditor> createState() => _TextBlockEditorState();
 }
 
 class _TextBlockEditorState extends State<TextBlockEditor> {
-  late final TextEditingController _controller = TextEditingController(
+  late final StyledTextController _controller = StyledTextController(
     text: widget.block.text,
+    styles: widget.block.styles,
   );
   final FocusNode _focusNode = FocusNode(debugLabel: 'text block');
+  late int _savedRevision = _controller.revision;
 
   @override
   void initState() {
     super.initState();
+    _controller.addListener(_syncBlock);
+    _focusNode.addListener(_focusChanged);
     // TextField.autofocus does nothing when another field already has
     // focus, which is the usual case when adding a block, so ask directly.
     if (widget.autofocus) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _focusNode.requestFocus();
       });
+    }
+  }
+
+  /// Copies text and styles to the block when either changed.
+  void _syncBlock() {
+    if (_controller.revision == _savedRevision) return;
+    _savedRevision = _controller.revision;
+    widget.block
+      ..text = _controller.text
+      ..styles = _controller.styleRanges;
+    widget.onChanged();
+  }
+
+  void _focusChanged() {
+    final target = widget.formatTarget;
+    if (target == null) return;
+    if (_focusNode.hasFocus) {
+      target.value = _controller;
+    } else if (target.value == _controller) {
+      target.value = null;
     }
   }
 
@@ -48,30 +82,44 @@ class _TextBlockEditorState extends State<TextBlockEditor> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return TextField(
-      controller: _controller,
-      focusNode: _focusNode,
-      maxLines: null,
-      keyboardType: TextInputType.multiline,
-      textCapitalization: TextCapitalization.sentences,
-      style: theme.textTheme.bodyLarge,
-      decoration: InputDecoration(
-        hintText: 'Write something…',
-        filled: true,
-        fillColor: theme.colorScheme.surfaceContainerLow,
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(8),
-          borderSide: BorderSide.none,
-        ),
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 12,
-          vertical: 12,
+    return CallbackShortcuts(
+      bindings: {
+        for (final meta in [false, true]) ...{
+          SingleActivator(
+            LogicalKeyboardKey.keyB,
+            control: !meta,
+            meta: meta,
+          ): () =>
+              _controller.toggle(InlineStyle.bold),
+          SingleActivator(
+            LogicalKeyboardKey.keyI,
+            control: !meta,
+            meta: meta,
+          ): () =>
+              _controller.toggle(InlineStyle.italic),
+        },
+      },
+      child: TextField(
+        controller: _controller,
+        focusNode: _focusNode,
+        maxLines: null,
+        keyboardType: TextInputType.multiline,
+        textCapitalization: TextCapitalization.sentences,
+        style: theme.textTheme.bodyLarge,
+        decoration: InputDecoration(
+          hintText: 'Write something…',
+          filled: true,
+          fillColor: theme.colorScheme.surfaceContainerLow,
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(8),
+            borderSide: BorderSide.none,
+          ),
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 12,
+            vertical: 12,
+          ),
         ),
       ),
-      onChanged: (value) {
-        widget.block.text = value;
-        widget.onChanged();
-      },
     );
   }
 }

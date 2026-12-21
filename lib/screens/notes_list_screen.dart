@@ -7,6 +7,7 @@ import '../storage/note_store.dart';
 import '../widgets/batik_background.dart';
 import '../widgets/kancil_mascot.dart';
 import 'note_screen.dart';
+import 'wake_up_transition.dart';
 
 /// The home screen: every note, most recently changed first.
 class NotesListScreen extends StatefulWidget {
@@ -20,6 +21,11 @@ class NotesListScreen extends StatefulWidget {
 
 class _NotesListScreenState extends State<NotesListScreen> {
   List<Note>? _notes;
+
+  /// True while Kancil wakes up for the first note.
+  bool _wakingUp = false;
+  final _restingKancil = GlobalKey();
+  final _greetingKancil = GlobalKey();
 
   @override
   void initState() {
@@ -44,6 +50,7 @@ class _NotesListScreenState extends State<NotesListScreen> {
 
   Future<void> _open(Note note, {bool isNew = false}) async {
     final before = isNew ? null : encodeNote(note);
+    final wasEmpty = _notes?.isEmpty ?? false;
     final closed = Completer<void>();
     final deleted = await Navigator.of(context).push<bool>(
       MaterialPageRoute<bool>(
@@ -60,7 +67,15 @@ class _NotesListScreenState extends State<NotesListScreen> {
     // The note screen saves only once its closing animation has finished.
     // Show the outcome now, so the list is already right as it slides back
     // into view, then read the notes again once the save is done.
-    if (mounted) {
+    if (!mounted) return;
+    // The first note gets a little welcome, played once the note screen has
+    // fully closed (when its save is done) so that it can be seen.
+    final firstNote =
+        wasEmpty &&
+        deleted != true &&
+        !note.isBlank &&
+        !MediaQuery.disableAnimationsOf(context);
+    if (!firstNote) {
       _showLocally(
         note,
         deleted: deleted == true,
@@ -69,6 +84,12 @@ class _NotesListScreenState extends State<NotesListScreen> {
       );
     }
     await closed.future.timeout(const Duration(seconds: 5), onTimeout: () {});
+    if (firstNote && mounted && (_notes?.isEmpty ?? false)) {
+      setState(() {
+        _notes = [note];
+        _wakingUp = true;
+      });
+    }
     await _reload();
   }
 
@@ -105,20 +126,25 @@ class _NotesListScreenState extends State<NotesListScreen> {
         : notes == null
         ? const Center(child: CircularProgressIndicator())
         : notes.isEmpty
-        ? const _EmptyState()
-        : ListView.separated(
-            padding: const EdgeInsets.only(bottom: 96),
-            // The greeting comes first, then one tile per note.
-            itemCount: notes.length + 1,
-            separatorBuilder: (_, i) =>
-                i == 0 ? const SizedBox.shrink() : const Divider(height: 1),
-            itemBuilder: (context, i) => i == 0
-                ? _Greeting(noteCount: notes.length)
-                : _NoteTile(
-                    note: notes[i - 1],
-                    onTap: () => _open(notes[i - 1]),
-                  ),
-          );
+        ? _EmptyState(mascotKey: _restingKancil)
+        : _list(notes);
+  }
+
+  Widget _list(List<Note> notes, {bool hideMascot = false}) {
+    return ListView.separated(
+      padding: const EdgeInsets.only(bottom: 96),
+      // The greeting comes first, then one tile per note.
+      itemCount: notes.length + 1,
+      separatorBuilder: (_, i) =>
+          i == 0 ? const SizedBox.shrink() : const Divider(height: 1),
+      itemBuilder: (context, i) => i == 0
+          ? _Greeting(
+              noteCount: notes.length,
+              mascotKey: _greetingKancil,
+              hideMascot: hideMascot,
+            )
+          : _NoteTile(note: notes[i - 1], onTap: () => _open(notes[i - 1])),
+    );
   }
 
   /// Which of [_content]'s states is showing, so a change between them
@@ -132,6 +158,15 @@ class _NotesListScreenState extends State<NotesListScreen> {
       : 'list';
 
   Widget _body(List<Note>? notes) {
+    if (_wakingUp && notes != null && notes.isNotEmpty) {
+      return WakeUpTransition(
+        fromKey: _restingKancil,
+        toKey: _greetingKancil,
+        emptyState: _EmptyState(mascotKey: _restingKancil, hideMascot: true),
+        list: _list(notes, hideMascot: true),
+        onDone: () => setState(() => _wakingUp = false),
+      );
+    }
     return AnimatedSwitcher(
       duration: const Duration(milliseconds: 250),
       switchInCurve: Curves.easeOut,
@@ -162,9 +197,17 @@ class _NotesListScreenState extends State<NotesListScreen> {
 
 /// Kancil greets you at the top of the list.
 class _Greeting extends StatelessWidget {
-  const _Greeting({required this.noteCount});
+  const _Greeting({
+    required this.noteCount,
+    this.mascotKey,
+    this.hideMascot = false,
+  });
 
   final int noteCount;
+  final Key? mascotKey;
+
+  /// Keeps Kancil's place but doesn't show it, while it hops in.
+  final bool hideMascot;
 
   @override
   Widget build(BuildContext context) {
@@ -206,7 +249,11 @@ class _Greeting extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              const KancilMascot(width: 112),
+              Opacity(
+                key: mascotKey,
+                opacity: hideMascot ? 0 : 1,
+                child: const KancilMascot(width: 112),
+              ),
             ],
           ),
         ),
@@ -250,7 +297,12 @@ class _NoteTile extends StatelessWidget {
 }
 
 class _EmptyState extends StatelessWidget {
-  const _EmptyState();
+  const _EmptyState({this.mascotKey, this.hideMascot = false});
+
+  final Key? mascotKey;
+
+  /// Keeps Kancil's place but doesn't show it, while it wakes up.
+  final bool hideMascot;
 
   @override
   Widget build(BuildContext context) {
@@ -261,7 +313,11 @@ class _EmptyState extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const KancilMascot(width: 220, pose: KancilPose.resting),
+            Opacity(
+              key: mascotKey,
+              opacity: hideMascot ? 0 : 1,
+              child: const KancilMascot(width: 220, pose: KancilPose.resting),
+            ),
             const SizedBox(height: 24),
             Text('No notes yet', style: theme.textTheme.titleLarge),
             const SizedBox(height: 8),

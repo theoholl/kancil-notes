@@ -6,6 +6,7 @@ import 'package:kancil/models/block.dart';
 import 'package:kancil/models/note.dart';
 import 'package:kancil/screens/note_screen.dart';
 import 'package:kancil/screens/notes_list_screen.dart';
+import 'package:kancil/screens/wake_up_transition.dart';
 import 'package:kancil/storage/note_store.dart';
 import 'package:kancil/widgets/checklist_block_editor.dart';
 import 'package:kancil/widgets/kancil_mascot.dart';
@@ -137,7 +138,21 @@ void main() {
       expect(store.files.containsKey('old'), isFalse);
     });
 
-    testWidgets('a first note fades in instead of the empty list', (
+    testWidgets('Kancil wakes up for the first note', (tester) async {
+      await tester.pumpWidget(KancilApp(store: MemoryNoteStore()));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('New note'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('note-title')), 'First');
+      await tester.pageBack();
+      // The welcome waits until the note screen has closed.
+      await tester.pumpAndSettle(const Duration(milliseconds: 50));
+      expect(find.text('No notes yet'), findsNothing);
+      expect(find.byType(WakeUpTransition), findsNothing);
+      expect(titles(tester), ['First']);
+    });
+
+    testWidgets('the welcome plays between the empty list and the notes', (
       tester,
     ) async {
       await tester.pumpWidget(KancilApp(store: MemoryNoteStore()));
@@ -146,12 +161,30 @@ void main() {
       await tester.pumpAndSettle();
       await tester.enterText(find.byKey(const Key('note-title')), 'First');
       await tester.pageBack();
-      await tester.pump();
-      // Both show for a moment while one fades into the other.
-      expect(find.widgetWithText(ListTile, 'First'), findsOneWidget);
+      // Let the closing animation and the save finish, but not the welcome.
+      for (var i = 0; i < 40; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        if (find.byType(WakeUpTransition).evaluate().isNotEmpty) break;
+      }
+      expect(find.byType(WakeUpTransition), findsOneWidget);
+      await tester.pump(WakeUpTransition.duration ~/ 2);
+      // Mid-hop: one Kancil flying (in two poses), two hidden in place.
+      expect(find.byType(KancilMascot), findsNWidgets(4));
       await tester.pumpAndSettle();
-      expect(find.text('No notes yet'), findsNothing);
+      expect(find.byType(WakeUpTransition), findsNothing);
+      expect(find.byType(KancilMascot), findsOneWidget);
       expect(titles(tester), ['First']);
+    });
+
+    testWidgets('a blank first note leaves Kancil resting', (tester) async {
+      await tester.pumpWidget(KancilApp(store: MemoryNoteStore()));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('New note'));
+      await tester.pumpAndSettle();
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.byType(WakeUpTransition), findsNothing);
+      expect(find.text('No notes yet'), findsOneWidget);
     });
   });
 

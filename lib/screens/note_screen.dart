@@ -13,6 +13,7 @@ import '../models/note.dart';
 import '../storage/note_store.dart';
 import '../widgets/block_tile.dart';
 import '../widgets/formatting_bar.dart';
+import '../widgets/image_block_view.dart';
 import '../widgets/styled_text_controller.dart';
 
 /// Shows one note as a title and a reorderable list of blocks.
@@ -27,6 +28,7 @@ class NoteScreen extends StatefulWidget {
     required this.note,
     this.isNew = false,
     this.onClosed,
+    this.pickImage = pickImagesWithSystem,
   });
 
   final NoteStore store;
@@ -35,6 +37,9 @@ class NoteScreen extends StatefulWidget {
 
   /// Called once the last save has finished after the screen closes.
   final VoidCallback? onClosed;
+
+  /// Asks the user for pictures for an image block. Tests replace it.
+  final ImagePickerCallback pickImage;
 
   /// How long to wait after the last change before saving.
   static const saveDelay = Duration(milliseconds: 600);
@@ -129,6 +134,81 @@ class _NoteScreenState extends State<NoteScreen> {
     _changed();
   }
 
+  /// Asks where to take pictures from, gets them and saves them. Returns
+  /// the saved pictures, or an empty list if the user cancelled or nothing
+  /// could be saved.
+  Future<List<ImageItem>> _pickImages() async {
+    void tell(String message) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
+    }
+
+    _keepActiveBlock = true;
+    try {
+      final origin = await showImageOriginSheet(context);
+      if (origin == null || !mounted) return const [];
+      List<PickedImage> picked;
+      try {
+        picked = await widget.pickImage(origin);
+      } catch (_) {
+        tell('Couldn’t get those pictures');
+        return const [];
+      }
+      final saved = <ImageItem>[];
+      for (final p in picked) {
+        try {
+          final file = await widget.store.saveImage(
+            p.bytes,
+            extension: p.extension,
+          );
+          saved.add(ImageItem(file: file, width: p.width, height: p.height));
+        } catch (_) {
+          tell(
+            picked.length == 1
+                ? 'Couldn’t save that picture'
+                : 'Couldn’t save all of the pictures',
+          );
+          break;
+        }
+      }
+      return saved;
+    } finally {
+      _keepActiveBlock = false;
+    }
+  }
+
+  /// Asks for pictures, then adds them as an image block at [index] (the
+  /// end by default).
+  Future<void> _addImage({int? index}) async {
+    final images = await _pickImages();
+    if (!mounted) return;
+    if (images.isEmpty) {
+      _followFocus();
+      return;
+    }
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _note.blocks.insert(
+        (index ?? _note.blocks.length).clamp(0, _note.blocks.length),
+        ImageBlock(images: images),
+      );
+      _activeBlockId = null;
+    });
+    _changed();
+  }
+
+  /// Asks for pictures, then adds them to the end of [block].
+  Future<void> _addToImageBlock(ImageBlock block) async {
+    final images = await _pickImages();
+    if (!mounted) return;
+    if (images.isNotEmpty) {
+      setState(() => block.images.addAll(images));
+      _changed();
+    }
+    _followFocus();
+  }
+
   void _deleteBlock(Block block) {
     final index = _note.removeBlock(block.id);
     if (index < 0) return;
@@ -140,7 +220,11 @@ class _NoteScreenState extends State<NoteScreen> {
     messenger.hideCurrentSnackBar();
     messenger.showSnackBar(
       SnackBar(
-        content: const Text('Block deleted'),
+        content: Text(
+          block is ImageBlock && block.images.length == 1
+              ? 'Picture deleted'
+              : 'Block deleted',
+        ),
         // A snack bar with an action stays until dismissed unless told
         // otherwise; this one should go away on its own.
         persist: false,
@@ -206,6 +290,13 @@ class _NoteScreenState extends State<NoteScreen> {
     _deleteBlock(block);
   }
 
+  /// Makes the block that holds focus after the next frame the active one.
+  void _followFocus() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) setState(() => _activeBlockId = _focusedBlockId);
+    });
+  }
+
   /// Asks for a block type, then adds that block below the edited one.
   Future<void> _addBelowActive(BuildContext buttonContext) async {
     final block = _activeBlock;
@@ -224,34 +315,47 @@ class _NoteScreenState extends State<NoteScreen> {
       Offset.zero & overlay.size,
     );
     _keepActiveBlock = true;
-    final checklist = await showMenu<bool>(
+    final kind = await showMenu<BlockKind>(
       context: context,
       position: position,
       items: const [
         PopupMenuItem(
-          value: false,
+          value: BlockKind.text,
           child: ListTile(leading: Icon(Icons.notes), title: Text('Text')),
         ),
         PopupMenuItem(
-          value: true,
+          value: BlockKind.checklist,
           child: ListTile(
             leading: Icon(Icons.checklist),
             title: Text('Checklist'),
+          ),
+        ),
+        PopupMenuItem(
+          value: BlockKind.image,
+          child: ListTile(
+            leading: Icon(Icons.image_outlined),
+            title: Text('Image'),
           ),
         ),
       ],
     );
     _keepActiveBlock = false;
     if (!mounted) return;
-    if (checklist == null) {
+    if (kind == null) {
       // Cancelled: focus usually returns to the block; follow wherever it is.
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) setState(() => _activeBlockId = _focusedBlockId);
-      });
+      _followFocus();
       return;
     }
     final index = _note.blocks.indexOf(block);
-    _addBlock(checklist: checklist, index: index < 0 ? null : index + 1);
+    final below = index < 0 ? null : index + 1;
+    switch (kind) {
+      case BlockKind.text:
+        _addBlock(index: below);
+      case BlockKind.checklist:
+        _addBlock(checklist: true, index: below);
+      case BlockKind.image:
+        await _addImage(index: below);
+    }
   }
 
   /// Asks for a link's address (and its text, when none is selected),
@@ -313,6 +417,12 @@ class _NoteScreenState extends State<NoteScreen> {
     }
     final index = _note.blocks.indexOf(active);
     return [
+      if (active is ImageBlock)
+        IconButton(
+          tooltip: 'Add pictures',
+          icon: const Icon(Icons.add_photo_alternate_outlined),
+          onPressed: () => _addToImageBlock(active),
+        ),
       Builder(
         builder: (buttonContext) => IconButton(
           tooltip: 'Add block below',
@@ -466,6 +576,11 @@ class _NoteScreenState extends State<NoteScreen> {
                 active: block.id == _activeBlockId,
                 onChanged: _changed,
                 formatTarget: _formatTarget,
+                loadImage: widget.store.loadImage,
+                onDelete: () => _deleteBlock(block),
+                onAddImages: block is ImageBlock
+                    ? () => _addToImageBlock(block)
+                    : null,
                 onFocusChange: (focused) => _onBlockFocusChange(block, focused),
               );
             },
@@ -492,6 +607,12 @@ class _NoteScreenState extends State<NoteScreen> {
                     icon: const Icon(Icons.checklist),
                     label: const Text('Checklist'),
                   ),
+                  OutlinedButton.icon(
+                    key: const Key('add-image-block'),
+                    onPressed: _addImage,
+                    icon: const Icon(Icons.image_outlined),
+                    label: const Text('Image'),
+                  ),
                 ],
               ),
             ),
@@ -501,3 +622,6 @@ class _NoteScreenState extends State<NoteScreen> {
     );
   }
 }
+
+/// The kinds of block the "add block" menu offers.
+enum BlockKind { text, checklist, image }

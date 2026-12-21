@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:path_provider/path_provider.dart';
 
@@ -60,5 +61,49 @@ class FileNoteStore implements NoteStore {
   Future<void> delete(String id) async {
     final file = _file(id);
     if (await file.exists()) await file.delete();
+  }
+
+  /// Pictures live in an `images` folder inside the notes folder.
+  Directory get _imageDirectory =>
+      Directory('${directory.path}${Platform.pathSeparator}images');
+
+  File _imageFile(String file) => File(
+    '${directory.path}${Platform.pathSeparator}'
+    '${file.replaceAll('/', Platform.pathSeparator)}',
+  );
+
+  @override
+  Future<String> saveImage(Uint8List bytes, {String extension = 'jpg'}) async {
+    await _imageDirectory.create(recursive: true);
+    final file = newImageFile(extension);
+    final target = _imageFile(file);
+    final temp = File('${target.path}.tmp');
+    await temp.writeAsBytes(bytes, flush: true);
+    await temp.rename(target.path);
+    return file;
+  }
+
+  @override
+  Future<Uint8List?> loadImage(String file) async {
+    if (!isImageFile(file)) return null;
+    final f = _imageFile(file);
+    if (!await f.exists()) return null;
+    return f.readAsBytes();
+  }
+
+  @override
+  Future<void> removeUnusedImages() async {
+    if (!await _imageDirectory.exists()) return;
+    final sources = <String>[];
+    await for (final entity in directory.list()) {
+      if (entity is File && entity.path.endsWith('.json')) {
+        sources.add(await entity.readAsString());
+      }
+    }
+    await for (final entity in _imageDirectory.list()) {
+      if (entity is! File) continue;
+      final file = 'images/${entity.uri.pathSegments.last}';
+      if (!mentionsImage(sources, file)) await entity.delete();
+    }
   }
 }

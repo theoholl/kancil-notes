@@ -91,6 +91,17 @@ class _NotesListScreenState extends State<NotesListScreen> {
       });
     }
     await _reload();
+    // Every note is saved now, so pictures of deleted image blocks or
+    // notes can go. Not after a timeout, when the save may still be due.
+    if (closed.isCompleted) unawaited(_removeUnusedImages());
+  }
+
+  Future<void> _removeUnusedImages() async {
+    try {
+      await widget.store.removeUnusedImages();
+    } catch (_) {
+      // Only tidying up; try again next time.
+    }
   }
 
   /// Updates the list in memory after [note] was closed: a deleted note

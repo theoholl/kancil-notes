@@ -53,7 +53,106 @@ void main() {
     await tester.pumpWidget(KancilApp(store: MemoryNoteStore()));
     await tester.pumpAndSettle();
     expect(find.text('No notes yet'), findsOneWidget);
-    expect(find.byType(KancilMascot), findsOneWidget);
+    expect(
+      tester.widget<KancilMascot>(find.byType(KancilMascot)).pose,
+      KancilPose.resting,
+    );
+  });
+
+  group('back on the list', () {
+    late MemoryNoteStore store;
+
+    setUp(() async {
+      store = MemoryNoteStore();
+      await store.save(
+        Note(
+          id: 'old',
+          title: 'Older',
+          blocks: [TextBlock(text: 'a')],
+          updated: DateTime(2026, 1, 1),
+        ),
+      );
+      await store.save(
+        Note(
+          id: 'new',
+          title: 'Newer',
+          blocks: [TextBlock(text: 'b')],
+          updated: DateTime(2026, 2, 1),
+        ),
+      );
+    });
+
+    /// The titles of the note tiles, top to bottom.
+    List<String> titles(WidgetTester tester) => [
+      for (final t in tester.widgetList<ListTile>(find.byType(ListTile)))
+        ((t.title! as Text).data!),
+    ];
+
+    testWidgets('an edited note moves to the top as soon as you go back', (
+      tester,
+    ) async {
+      await tester.pumpWidget(KancilApp(store: store));
+      await tester.pumpAndSettle();
+      expect(titles(tester), ['Newer', 'Older']);
+
+      await tester.tap(find.text('Older'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('note-title')), 'Edited');
+      await tester.pageBack();
+      // One frame in, before the closing animation or the save finishes.
+      await tester.pump();
+      expect(titles(tester), ['Edited', 'Newer']);
+
+      await tester.pumpAndSettle();
+      expect(titles(tester), ['Edited', 'Newer']);
+    });
+
+    testWidgets('a note you only looked at stays where it was', (tester) async {
+      await tester.pumpWidget(KancilApp(store: store));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Older'));
+      await tester.pumpAndSettle();
+      await tester.pageBack();
+      await tester.pump();
+      expect(titles(tester), ['Newer', 'Older']);
+      await tester.pumpAndSettle();
+      expect(titles(tester), ['Newer', 'Older']);
+    });
+
+    testWidgets('a deleted note is gone as soon as you go back', (
+      tester,
+    ) async {
+      await tester.pumpWidget(KancilApp(store: store));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Older'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Delete note'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Delete'));
+      await tester.pump();
+      await tester.pump();
+      expect(titles(tester), ['Newer']);
+      await tester.pumpAndSettle();
+      expect(titles(tester), ['Newer']);
+      expect(store.files.containsKey('old'), isFalse);
+    });
+
+    testWidgets('a first note fades in instead of the empty list', (
+      tester,
+    ) async {
+      await tester.pumpWidget(KancilApp(store: MemoryNoteStore()));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('New note'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('note-title')), 'First');
+      await tester.pageBack();
+      await tester.pump();
+      // Both show for a moment while one fades into the other.
+      expect(find.widgetWithText(ListTile, 'First'), findsOneWidget);
+      await tester.pumpAndSettle();
+      expect(find.text('No notes yet'), findsNothing);
+      expect(titles(tester), ['First']);
+    });
   });
 
   testWidgets('Kancil greets you above the notes', (tester) async {

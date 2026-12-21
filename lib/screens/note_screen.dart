@@ -367,7 +367,8 @@ class _NoteScreenState extends State<NoteScreen> {
     _deleted = true;
     _saveTimer?.cancel();
     await widget.store.delete(_note.id);
-    if (mounted) Navigator.of(context).pop();
+    // Tell the list the note is gone, so it can drop it right away.
+    if (mounted) Navigator.of(context).pop(true);
   }
 
   /// Lifts the block being dragged with a soft shadow.

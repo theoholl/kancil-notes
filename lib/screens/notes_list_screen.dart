@@ -43,9 +43,10 @@ class _NotesListScreenState extends State<NotesListScreen> {
   }
 
   Future<void> _open(Note note, {bool isNew = false}) async {
+    final before = isNew ? null : encodeNote(note);
     final closed = Completer<void>();
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(
+    final deleted = await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
         builder: (_) => NoteScreen(
           store: widget.store,
           note: note,
@@ -56,12 +57,41 @@ class _NotesListScreenState extends State<NotesListScreen> {
         ),
       ),
     );
-    // Wait for the note's last save so the list shows it.
+    // The note screen saves only once its closing animation has finished.
+    // Show the outcome now, so the list is already right as it slides back
+    // into view, then read the notes again once the save is done.
+    if (mounted) {
+      _showLocally(
+        note,
+        deleted: deleted == true,
+        changed: before == null || encodeNote(note) != before,
+        isNew: isNew,
+      );
+    }
     await closed.future.timeout(const Duration(seconds: 5), onTimeout: () {});
     await _reload();
   }
 
-  Widget _body(List<Note>? notes) {
+  /// Updates the list in memory after [note] was closed: a deleted note
+  /// goes away, a changed one moves to the top, and a new blank one is not
+  /// kept.
+  void _showLocally(
+    Note note, {
+    required bool deleted,
+    required bool changed,
+    required bool isNew,
+  }) {
+    final notes = _notes;
+    if (notes == null || (!deleted && !changed)) return;
+    setState(() {
+      notes.removeWhere((n) => n.id == note.id);
+      if (deleted || (isNew && note.isBlank)) return;
+      note.updated = DateTime.now();
+      notes.insert(0, note);
+    });
+  }
+
+  Widget _content(List<Note>? notes) {
     return _error != null && notes == null
         ? Center(
             child: Padding(
@@ -89,6 +119,25 @@ class _NotesListScreenState extends State<NotesListScreen> {
                     onTap: () => _open(notes[i - 1]),
                   ),
           );
+  }
+
+  /// Which of [_content]'s states is showing, so a change between them
+  /// cross-fades instead of jumping.
+  String _state(List<Note>? notes) => _error != null && notes == null
+      ? 'error'
+      : notes == null
+      ? 'loading'
+      : notes.isEmpty
+      ? 'empty'
+      : 'list';
+
+  Widget _body(List<Note>? notes) {
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 250),
+      switchInCurve: Curves.easeOut,
+      switchOutCurve: Curves.easeIn,
+      child: KeyedSubtree(key: ValueKey(_state(notes)), child: _content(notes)),
+    );
   }
 
   @override
@@ -212,7 +261,7 @@ class _EmptyState extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const KancilMascot(width: 200),
+            const KancilMascot(width: 220, pose: KancilPose.resting),
             const SizedBox(height: 24),
             Text('No notes yet', style: theme.textTheme.titleLarge),
             const SizedBox(height: 8),

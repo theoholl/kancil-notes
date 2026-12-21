@@ -44,6 +44,8 @@ class Note {
           for (final item in b.items) {
             yield item.text;
           }
+        case ImageBlock():
+          if (b.caption.trim().isNotEmpty) yield b.caption;
         case UnknownBlock():
           break;
       }
@@ -80,6 +82,10 @@ class Note {
     blocks.insert(index ?? blocks.length, block);
     return block;
   }
+
+  /// The picture files that the note's image blocks point to.
+  Iterable<String> get imageFiles =>
+      blocks.whereType<ImageBlock>().map((b) => b.file);
 
   /// Removes the block with [id]. Returns its old position, or -1.
   int removeBlock(String id) {

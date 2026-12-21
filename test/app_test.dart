@@ -359,7 +359,9 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Add block below'));
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(PopupMenuItem<bool>, 'Checklist'));
+      await tester.tap(
+        find.widgetWithText(PopupMenuItem<BlockKind>, 'Checklist'),
+      );
       await tester.pumpAndSettle();
 
       // The new checklist sits between "one" and "two" and has the cursor.
@@ -387,7 +389,7 @@ void main() {
       // Then a text block below the checklist.
       await tester.tap(find.byTooltip('Add block below'));
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(PopupMenuItem<bool>, 'Text'));
+      await tester.tap(find.widgetWithText(PopupMenuItem<BlockKind>, 'Text'));
       await tester.pumpAndSettle();
       await tester.enterText(blockFields().at(1), 'after the list');
       await waitForSave(tester);

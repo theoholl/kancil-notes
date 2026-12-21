@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/note.dart';
@@ -6,7 +9,8 @@ import 'note_store.dart';
 /// Keeps notes in the browser's local storage, for the web build.
 ///
 /// Each note is stored under `kancil.note.<id>` with exactly the JSON that
-/// the Android app writes to its files.
+/// the Android app writes to its files. Pictures are kept as base64 under
+/// `kancil.image.<file>`.
 class LocalStorageNoteStore implements NoteStore {
   LocalStorageNoteStore(this._prefs);
 
@@ -14,6 +18,7 @@ class LocalStorageNoteStore implements NoteStore {
       LocalStorageNoteStore(await SharedPreferences.getInstance());
 
   static const _prefix = 'kancil.note.';
+  static const _imagePrefix = 'kancil.image.';
   final SharedPreferences _prefs;
 
   @override
@@ -44,4 +49,37 @@ class LocalStorageNoteStore implements NoteStore {
 
   @override
   Future<void> delete(String id) => _prefs.remove('$_prefix$id');
+
+  @override
+  Future<String> saveImage(Uint8List bytes, {String extension = 'jpg'}) async {
+    final file = newImageFile(extension);
+    await _prefs.setString('$_imagePrefix$file', base64Encode(bytes));
+    return file;
+  }
+
+  @override
+  Future<Uint8List?> loadImage(String file) async {
+    final source = _prefs.getString('$_imagePrefix$file');
+    if (source == null) return null;
+    try {
+      return base64Decode(source);
+    } on FormatException {
+      return null;
+    }
+  }
+
+  @override
+  Future<void> removeUnusedImages() async {
+    final keys = _prefs.getKeys();
+    final sources = [
+      for (final key in keys)
+        if (key.startsWith(_prefix)) _prefs.getString(key) ?? '',
+    ];
+    for (final key in keys) {
+      if (!key.startsWith(_imagePrefix)) continue;
+      if (!mentionsImage(sources, key.substring(_imagePrefix.length))) {
+        await _prefs.remove(key);
+      }
+    }
+  }
 }

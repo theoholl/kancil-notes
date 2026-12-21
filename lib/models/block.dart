@@ -55,6 +55,26 @@ sealed class Block {
           ],
           extra: _extra(json, const {'type', 'items'}),
         );
+      case ImageBlock.typeName:
+        final file = json['file'];
+        // Without a file there is nothing to show; keep it as unknown so
+        // saving does not change it.
+        if (file is! String || file.isEmpty) {
+          return UnknownBlock(Map<String, dynamic>.of(json));
+        }
+        return ImageBlock(
+          file: file,
+          caption: json['caption'] as String? ?? '',
+          width: (json['width'] as num?)?.toInt(),
+          height: (json['height'] as num?)?.toInt(),
+          extra: _extra(json, const {
+            'type',
+            'file',
+            'caption',
+            'width',
+            'height',
+          }),
+        );
       default:
         return UnknownBlock(Map<String, dynamic>.of(json));
     }
@@ -182,6 +202,50 @@ class ChecklistBlock extends Block {
     ...extra,
     'type': type,
     'items': [for (final i in items) i.toJson()],
+  };
+}
+
+/// A picture with an optional caption.
+///
+/// The picture itself is not inside the note file. [file] names it in the
+/// note store, for example `images/20261221-mf2k3a.jpg` next to the notes.
+class ImageBlock extends Block {
+  ImageBlock({
+    super.id,
+    required this.file,
+    this.caption = '',
+    this.width,
+    this.height,
+    Map<String, dynamic>? extra,
+  }) : extra = extra ?? <String, dynamic>{};
+
+  static const typeName = 'image';
+
+  final String file;
+  String caption;
+
+  /// The picture's size in pixels, when known, so its space can be kept
+  /// while it loads.
+  final int? width;
+  final int? height;
+
+  final Map<String, dynamic> extra;
+
+  double? get aspectRatio => (width != null && height != null && height! > 0)
+      ? width! / height!
+      : null;
+
+  @override
+  String get type => typeName;
+
+  @override
+  Map<String, dynamic> toJson() => {
+    ...extra,
+    'type': type,
+    'file': file,
+    if (caption.isNotEmpty) 'caption': caption,
+    'width': ?width,
+    'height': ?height,
   };
 }
 

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart'
 import '../models/block.dart';
 import 'reorder/reorderable_list.dart';
 import 'checklist_block_editor.dart';
+import 'image_block_view.dart';
 import 'styled_text_controller.dart';
 import 'text_block_editor.dart';
 
@@ -23,6 +24,7 @@ class BlockTile extends StatelessWidget {
     this.autofocus = false,
     this.active = false,
     this.formatTarget,
+    this.loadImage,
   });
 
   final Block block;
@@ -37,6 +39,9 @@ class BlockTile extends StatelessWidget {
 
   /// Passed to text blocks for the note's formatting bar.
   final ValueNotifier<StyledTextController?>? formatTarget;
+
+  /// Reads pictures for image blocks.
+  final ImageLoader? loadImage;
 
   /// Space between two blocks, the same for every kind of block.
   static const gap = 8.0;
@@ -101,6 +106,12 @@ class BlockTile extends StatelessWidget {
                   key: Key('checklist-block-${block.id}'),
                   block: b,
                   autofocus: autofocus,
+                  onChanged: onChanged,
+                ),
+                final ImageBlock b => ImageBlockView(
+                  key: Key('image-block-${block.id}'),
+                  block: b,
+                  loadImage: loadImage ?? (_) async => null,
                   onChanged: onChanged,
                 ),
                 final UnknownBlock b => _UnknownBlockView(block: b),

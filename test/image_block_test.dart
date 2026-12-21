@@ -48,6 +48,7 @@ List<Map<String, dynamic>> savedBlocks(MemoryNoteStore store, String id) => [
 ];
 
 void main() {
+  setUp(ImageBytesCache.clear);
   group('ImageBlock JSON', () {
     test('round-trips pictures, caption and sizes', () {
       final note = Note(
@@ -491,6 +492,104 @@ void main() {
         isNull,
       );
       expect(find.byTooltip('Delete block'), findsNothing);
+    });
+
+    testWidgets('pictures can be added from the viewer', (tester) async {
+      note.blocks.add(await blockWithPictures(store, 5));
+      await openNote(tester);
+      await tester.tap(find.byKey(const Key('image-block-picture-2')));
+      await tester.pumpAndSettle();
+      expect(find.text('3 / 5'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('viewer-add-pictures')));
+      await tester.pumpAndSettle();
+      await pickFrom(tester, 'image-from-gallery');
+      // The viewer stays open, on the new picture.
+      expect(find.byType(ImageViewer), findsOneWidget);
+      expect(find.text('6 / 6'), findsOneWidget);
+      expect(
+        tester
+            .widget<PageView>(find.byKey(const Key('image-pages')))
+            .controller!
+            .page,
+        5,
+      );
+      await tester.tap(find.byKey(const Key('close-image-viewer')));
+      await tester.pumpAndSettle();
+      expect(find.text('+3'), findsOneWidget);
+      await waitForSave(tester);
+      expect(savedBlocks(store, 'n1')[1]['images'], hasLength(6));
+    });
+
+    testWidgets('a pinch zooms instead of turning the page', (tester) async {
+      note.blocks.add(await blockWithPictures(store, 3));
+      await openNote(tester);
+      await tester.tap(find.byKey(const Key('image-block-picture-0')));
+      await tester.pumpAndSettle();
+      final center = tester.getCenter(find.byType(ImageViewer));
+      // Two fingers, the first one moving sideways before they spread.
+      final a = await tester.startGesture(center - const Offset(20, 0));
+      await tester.pump(const Duration(milliseconds: 16));
+      await a.moveBy(const Offset(-30, 0));
+      await tester.pump(const Duration(milliseconds: 16));
+      final b = await tester.startGesture(center + const Offset(20, 0));
+      for (var i = 0; i < 10; i++) {
+        await a.moveBy(const Offset(-10, 0));
+        await b.moveBy(const Offset(10, 0));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await a.up();
+      await b.up();
+      await tester.pumpAndSettle();
+      expect(find.text('1 / 3'), findsOneWidget);
+      final viewer = find.byType(InteractiveViewer).first;
+      expect(
+        tester
+            .widget<InteractiveViewer>(viewer)
+            .transformationController!
+            .value
+            .getMaxScaleOnAxis(),
+        greaterThan(1.5),
+      );
+    });
+
+    testWidgets('a short slow drag springs back to the same picture', (
+      tester,
+    ) async {
+      note.blocks.add(await blockWithPictures(store, 3));
+      await openNote(tester);
+      await tester.tap(find.byKey(const Key('image-block-picture-0')));
+      await tester.pumpAndSettle();
+      final center = tester.getCenter(find.byType(ImageViewer));
+      final finger = await tester.startGesture(center);
+      for (var i = 0; i < 10; i++) {
+        await finger.moveBy(const Offset(-10, 0));
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      await finger.up();
+      await tester.pumpAndSettle();
+      expect(find.text('1 / 3'), findsOneWidget);
+    });
+
+    testWidgets('a rebuilt block shows its pictures in the first frame', (
+      tester,
+    ) async {
+      // Dragging a block rebuilds it; reading the file again showed a
+      // placeholder for a moment, which made the pictures flicker.
+      final block = await blockWithPictures(store, 3);
+      Widget view(Key key) => MaterialApp(
+        home: Scaffold(
+          body: ImageBlockView(
+            key: key,
+            block: block,
+            loadImage: store.loadImage,
+            onChanged: () {},
+          ),
+        ),
+      );
+      await tester.pumpWidget(view(const Key('a')));
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(view(const Key('b')));
+      expect(find.byType(Image), findsNWidgets(3));
     });
 
     testWidgets('a missing picture says so', (tester) async {

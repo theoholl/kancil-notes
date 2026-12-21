@@ -42,9 +42,10 @@ JSON file on your device.
   with more, the third thumbnail is dimmed and shows how many more there
   are (+2). Each block has an optional caption. Tap a picture to see it full
   screen, swipe between the block's pictures, and pinch or double tap to
-  zoom. A button there deletes the picture shown (with undo); deleting the
-  only picture deletes the block. While you edit an image block, an "Add
-  pictures" button in the title bar adds more. Pictures
+  zoom (a pinch always zooms, even if a finger slides first). Buttons there
+  add more pictures to the block and delete the one shown (with undo);
+  deleting the only picture deletes the block. "Add pictures" is also in the
+  title bar while you edit an image block. Pictures
   are scaled down to at most 2048 pixels on their longest side
 - Adding, deleting (with undo) and reordering blocks. Press and hold a
   block's slim handle on the left to drag it. While you edit a block, the

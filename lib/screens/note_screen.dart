@@ -578,6 +578,9 @@ class _NoteScreenState extends State<NoteScreen> {
                 formatTarget: _formatTarget,
                 loadImage: widget.store.loadImage,
                 onDelete: () => _deleteBlock(block),
+                onAddImages: block is ImageBlock
+                    ? () => _addToImageBlock(block)
+                    : null,
                 onFocusChange: (focused) => _onBlockFocusChange(block, focused),
               );
             },

@@ -1,5 +1,5 @@
-import 'dart:typed_data';
-
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart' show Drag;
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -112,16 +112,66 @@ Future<ImageOrigin?> showImageOriginSheet(BuildContext context) =>
 bool _isEditingText(FocusNode? focus) =>
     focus?.context?.findAncestorWidgetOfExactType<EditableText>() != null;
 
-/// Remembers each picture's bytes once they are read, so thumbnails and
-/// the full-screen viewer don't read the same file twice.
+/// Keeps the bytes of recently shown pictures, shared by every image block.
+///
+/// A block's widgets are built anew when it is dragged and dropped (and by
+/// the drag's floating copy). Handing them the very same bytes lets Flutter
+/// paint the already decoded picture in the first frame, instead of a
+/// placeholder while the file is read again, which made pictures flicker.
+class ImageBytesCache {
+  ImageBytesCache._();
+
+  /// Pictures are at most a few hundred KB, so this stays small.
+  static const maxEntries = 60;
+
+  /// Least recently used first.
+  static final Map<String, Uint8List> _bytes = {};
+  static final Map<String, Future<Uint8List?>> _pending = {};
+
+  /// The bytes of [file] if they are already in memory.
+  static Uint8List? peek(String file) {
+    final bytes = _bytes.remove(file);
+    if (bytes != null) _bytes[file] = bytes;
+    return bytes;
+  }
+
+  /// The bytes of [file], read with [load] unless already in memory.
+  static Future<Uint8List?> load(String file, ImageLoader load) {
+    final bytes = peek(file);
+    if (bytes != null) return SynchronousFuture(bytes);
+    return _pending.putIfAbsent(file, () async {
+      try {
+        final loaded = await load(file);
+        if (loaded != null) {
+          _bytes[file] = loaded;
+          while (_bytes.length > maxEntries) {
+            _bytes.remove(_bytes.keys.first);
+          }
+        }
+        return loaded;
+      } finally {
+        _pending.remove(file);
+      }
+    });
+  }
+
+  /// Forgets everything. For tests.
+  @visibleForTesting
+  static void clear() {
+    _bytes.clear();
+    _pending.clear();
+  }
+}
+
+/// Reads pictures through [ImageBytesCache].
 class _ImageCache {
   _ImageCache(this._load);
 
   final ImageLoader _load;
-  final Map<String, Future<Uint8List?>> _futures = {};
 
-  Future<Uint8List?> call(String file) =>
-      _futures.putIfAbsent(file, () => _load(file));
+  Future<Uint8List?> call(String file) => ImageBytesCache.load(file, _load);
+
+  Uint8List? peek(String file) => ImageBytesCache.peek(file);
 }
 
 /// Shows an image block: its pictures, and a caption field under them.
@@ -140,6 +190,7 @@ class ImageBlockView extends StatefulWidget {
     required this.loadImage,
     required this.onChanged,
     this.onDelete,
+    this.onAddImages,
   });
 
   final ImageBlock block;
@@ -148,6 +199,9 @@ class ImageBlockView extends StatefulWidget {
 
   /// Deletes the block, when its only picture is deleted in the viewer.
   final VoidCallback? onDelete;
+
+  /// Asks for more pictures for this block, from the viewer.
+  final Future<void> Function()? onAddImages;
 
   /// A single picture is no taller than this in the note, so one tall photo
   /// does not fill the whole screen.
@@ -203,6 +257,7 @@ class _ImageBlockViewState extends State<ImageBlockView> {
             heroTag: _heroTag,
             onChanged: widget.onChanged,
             onDeleteBlock: widget.onDelete,
+            onAddImages: widget.onAddImages,
           ),
         ),
       ),
@@ -257,9 +312,10 @@ class _ImageBlockViewState extends State<ImageBlockView> {
   Widget _single(ThemeData theme, ImageItem item) {
     return FutureBuilder<Uint8List?>(
       future: _cache(item.file),
+      initialData: _cache.peek(item.file),
       builder: (context, snapshot) {
         final bytes = snapshot.data;
-        if (snapshot.connectionState != ConnectionState.done) {
+        if (bytes == null && snapshot.connectionState != ConnectionState.done) {
           return _placeholder(theme, item, null);
         }
         if (bytes == null) {
@@ -346,9 +402,12 @@ class _ImageBlockViewState extends State<ImageBlockView> {
     );
     final picture = FutureBuilder<Uint8List?>(
       future: _cache(item.file),
+      initialData: _cache.peek(item.file),
       builder: (context, snapshot) {
         final bytes = snapshot.data;
-        if (snapshot.connectionState != ConnectionState.done) return empty();
+        if (bytes == null && snapshot.connectionState != ConnectionState.done) {
+          return empty();
+        }
         if (bytes == null) return empty(Icons.broken_image_outlined);
         return Hero(
           tag: _heroTag(item),
@@ -466,7 +525,8 @@ class _ImageBlockViewState extends State<ImageBlockView> {
 
 /// The pictures of an image block on a black screen. Swipe to go from one
 /// to the next; pinch or double tap to zoom. A button deletes the picture
-/// shown (with undo); deleting the only picture deletes the block.
+/// shown (with undo); deleting the only picture deletes the block. Another
+/// adds more pictures to the block.
 class ImageViewer extends StatefulWidget {
   const ImageViewer({
     super.key,
@@ -475,6 +535,7 @@ class ImageViewer extends StatefulWidget {
     required this.heroTag,
     required this.onChanged,
     this.onDeleteBlock,
+    this.onAddImages,
     this.initialIndex = 0,
   });
 
@@ -486,6 +547,9 @@ class ImageViewer extends StatefulWidget {
   /// Deletes the whole block, used when its only picture is deleted.
   final VoidCallback? onDeleteBlock;
 
+  /// Asks for more pictures for the block.
+  final Future<void> Function()? onAddImages;
+
   final int initialIndex;
 
   @override
@@ -494,11 +558,7 @@ class ImageViewer extends StatefulWidget {
 
 class _ImageViewerState extends State<ImageViewer> {
   late int _index = widget.initialIndex.clamp(0, _images.length - 1);
-  late final PageController _pages = PageController(initialPage: _index);
-
-  /// True while the shown picture is zoomed in, when dragging pans it
-  /// instead of turning the page.
-  bool _zoomed = false;
+  late PageController _pages = PageController(initialPage: _index);
 
   List<ImageItem> get _images => widget.block.images;
 
@@ -506,6 +566,50 @@ class _ImageViewerState extends State<ImageViewer> {
   void dispose() {
     _pages.dispose();
     super.dispose();
+  }
+
+  /// The page drag that a one-finger swipe on a picture is driving.
+  Drag? _drag;
+
+  /// Moves the pages along with a one-finger drag of [dx] pixels.
+  void _swipeBy(double dx) {
+    if (!_pages.hasClients) return;
+    _drag ??= _pages.position.drag(DragStartDetails(), () => _drag = null);
+    _drag?.update(
+      DragUpdateDetails(
+        globalPosition: Offset.zero,
+        delta: Offset(dx, 0),
+        primaryDelta: dx,
+      ),
+    );
+  }
+
+  /// Lets go of the pages: a quick or long enough drag turns to the next or
+  /// previous picture, and a short slow one springs back.
+  void _settlePage(double velocity) {
+    final drag = _drag;
+    _drag = null;
+    drag?.end(
+      DragEndDetails(
+        velocity: Velocity(pixelsPerSecond: Offset(velocity, 0)),
+        primaryVelocity: velocity,
+      ),
+    );
+  }
+
+  /// Asks for more pictures, then shows the first new one.
+  Future<void> _addImages() async {
+    final before = _images.length;
+    await widget.onAddImages!();
+    if (!mounted || _images.length == before) return;
+    // A new controller starts on the new picture once the pages for it are
+    // laid out; jumping the old one right away would stop at the old end.
+    final old = _pages;
+    setState(() {
+      _index = before;
+      _pages = PageController(initialPage: before);
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
   }
 
   void _remove() {
@@ -521,10 +625,7 @@ class _ImageViewerState extends State<ImageViewer> {
     final item = _images[index];
     if (!widget.block.removeImage(index)) return;
     widget.onChanged();
-    setState(() {
-      _index = index.clamp(0, _images.length - 1);
-      _zoomed = false;
-    });
+    setState(() => _index = index.clamp(0, _images.length - 1));
     final messenger = ScaffoldMessenger.of(context);
     messenger.hideCurrentSnackBar();
     messenger.showSnackBar(
@@ -561,66 +662,76 @@ class _ImageViewerState extends State<ImageViewer> {
         child: Stack(
           children: [
             Positioned.fill(
-              child: PageView.builder(
-                key: const Key('image-pages'),
-                controller: _pages,
-                itemCount: count,
-                physics: _zoomed
-                    ? const NeverScrollableScrollPhysics()
-                    : const PageScrollPhysics(),
-                onPageChanged: (i) => setState(() {
-                  _index = i;
-                  _zoomed = false;
-                }),
-                itemBuilder: (context, i) {
-                  final item = _images[i];
-                  return _ZoomablePicture(
-                    key: ValueKey(item.file),
-                    bytes: widget.loadImage(item.file),
-                    heroTag: widget.heroTag(item),
-                    onZoomChanged: (zoomed) {
-                      if (i == _index && zoomed != _zoomed) {
-                        setState(() => _zoomed = zoomed);
-                      }
-                    },
-                  );
-                },
+              // A new controller needs a new scrollable, which would
+              // otherwise keep the old position.
+              child: KeyedSubtree(
+                key: ObjectKey(_pages),
+                child: PageView.builder(
+                  key: const Key('image-pages'),
+                  controller: _pages,
+                  itemCount: count,
+                  // Pages are turned by the pictures' own gestures (see
+                  // _ZoomablePicture), so that a pinch is never taken for a
+                  // swipe.
+                  physics: const NeverScrollableScrollPhysics(),
+                  onPageChanged: (i) => setState(() => _index = i),
+                  itemBuilder: (context, i) {
+                    final item = _images[i];
+                    return _ZoomablePicture(
+                      key: ValueKey(item.file),
+                      bytes: widget.loadImage(item.file),
+                      heroTag: widget.heroTag(item),
+                      onSwipe: _swipeBy,
+                      onSwipeEnd: _settlePage,
+                    );
+                  },
+                ),
               ),
             ),
             SafeArea(
               child: Padding(
                 padding: const EdgeInsets.all(4),
-                child: Row(
+                child: Stack(
+                  alignment: Alignment.center,
                   children: [
-                    IconButton(
-                      key: const Key('close-image-viewer'),
-                      tooltip: 'Close',
-                      color: Colors.white,
-                      icon: const Icon(Icons.close),
-                      onPressed: () => Navigator.of(context).pop(),
+                    if (count > 1)
+                      Text(
+                        '${_index + 1} / $count',
+                        key: const Key('image-counter'),
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          color: Colors.white,
+                        ),
+                      ),
+                    Row(
+                      children: [
+                        IconButton(
+                          key: const Key('close-image-viewer'),
+                          tooltip: 'Close',
+                          color: Colors.white,
+                          icon: const Icon(Icons.close),
+                          onPressed: () => Navigator.of(context).pop(),
+                        ),
+                        const Spacer(),
+                        if (widget.onAddImages != null)
+                          IconButton(
+                            key: const Key('viewer-add-pictures'),
+                            tooltip: 'Add pictures',
+                            color: Colors.white,
+                            icon: const Icon(
+                              Icons.add_photo_alternate_outlined,
+                            ),
+                            onPressed: _addImages,
+                          ),
+                        if (count > 1 || widget.onDeleteBlock != null)
+                          IconButton(
+                            key: const Key('remove-picture'),
+                            tooltip: 'Delete this picture',
+                            color: Colors.white,
+                            icon: const Icon(Icons.delete_outline),
+                            onPressed: _remove,
+                          ),
+                      ],
                     ),
-                    Expanded(
-                      child: count > 1
-                          ? Text(
-                              '${_index + 1} / $count',
-                              key: const Key('image-counter'),
-                              textAlign: TextAlign.center,
-                              style: theme.textTheme.titleMedium?.copyWith(
-                                color: Colors.white,
-                              ),
-                            )
-                          : const SizedBox.shrink(),
-                    ),
-                    if (count > 1 || widget.onDeleteBlock != null)
-                      IconButton(
-                        key: const Key('remove-picture'),
-                        tooltip: 'Delete this picture',
-                        color: Colors.white,
-                        icon: const Icon(Icons.delete_outline),
-                        onPressed: _remove,
-                      )
-                    else
-                      const SizedBox(width: 48),
                   ],
                 ),
               ),
@@ -665,12 +776,18 @@ class _ZoomablePicture extends StatefulWidget {
     super.key,
     required this.bytes,
     required this.heroTag,
-    required this.onZoomChanged,
+    required this.onSwipe,
+    required this.onSwipeEnd,
   });
 
   final Future<Uint8List?> bytes;
   final Object heroTag;
-  final ValueChanged<bool> onZoomChanged;
+
+  /// A one-finger horizontal drag by this many pixels, when not zoomed.
+  final ValueChanged<double> onSwipe;
+
+  /// The drag ended at this horizontal velocity, in pixels per second.
+  final ValueChanged<double> onSwipeEnd;
 
   @override
   State<_ZoomablePicture> createState() => _ZoomablePictureState();
@@ -694,12 +811,31 @@ class _ZoomablePictureState extends State<_ZoomablePicture> {
 
   bool _wasZoomed = false;
 
+  /// True while a one-finger drag is turning the page.
+  bool _swiping = false;
+
   void _reportZoom() {
     final zoomed = _transform.value.getMaxScaleOnAxis() > 1.01;
-    if (zoomed != _wasZoomed) {
-      _wasZoomed = zoomed;
-      widget.onZoomChanged(zoomed);
+    if (zoomed != _wasZoomed) setState(() => _wasZoomed = zoomed);
+  }
+
+  // InteractiveViewer gets every finger, so a pinch always zooms. One
+  // finger on a picture that is not zoomed in turns the page instead. If a
+  // second finger lands during such a drag, the page springs back and the
+  // pinch takes over.
+  void _onInteractionUpdate(ScaleUpdateDetails details) {
+    if (details.pointerCount > 1 || _wasZoomed) {
+      _endSwipe(0);
+      return;
     }
+    _swiping = true;
+    widget.onSwipe(details.focalPointDelta.dx);
+  }
+
+  void _endSwipe(double velocity) {
+    if (!_swiping) return;
+    _swiping = false;
+    widget.onSwipeEnd(velocity);
   }
 
   void _toggleZoom() {
@@ -737,8 +873,11 @@ class _ZoomablePictureState extends State<_ZoomablePicture> {
           child: InteractiveViewer(
             transformationController: _transform,
             maxScale: 6,
-            // Panning only matters when zoomed; otherwise the drag turns
-            // the page.
+            onInteractionUpdate: _onInteractionUpdate,
+            onInteractionEnd: (details) =>
+                _endSwipe(details.velocity.pixelsPerSecond.dx),
+            // Panning only matters when zoomed; otherwise a drag turns the
+            // page.
             panEnabled: _wasZoomed,
             child: SizedBox.expand(
               child: Hero(

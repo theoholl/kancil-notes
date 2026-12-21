@@ -44,7 +44,7 @@ void main() {
       {
         "title": "Groceries",
         "blocks": [
-          { "type": "text", "text": "Hello", "styles": [{"start": 0, "end": 5, "bold": true}] },
+          { "type": "text", "text": "Hello", "align": "center" },
           { "type": "table", "rows": [ ["Milk", "1 l"] ] }
         ]
       }''';
@@ -54,9 +54,7 @@ void main() {
       expect(note.blocks[1].type, 'table');
 
       final again = jsonDecode(encodeNote(note)) as Map<String, dynamic>;
-      expect(again['blocks'][0]['styles'], [
-        {'start': 0, 'end': 5, 'bold': true},
-      ]);
+      expect(again['blocks'][0]['align'], 'center');
       expect(again['blocks'][1], {
         'type': 'table',
         'rows': [

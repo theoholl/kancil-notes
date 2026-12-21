@@ -10,6 +10,8 @@ import 'package:kancil/storage/note_store.dart';
 import 'package:kancil/widgets/checklist_block_editor.dart';
 import 'package:kancil/widgets/kancil_mascot.dart';
 import 'package:kancil/widgets/text_block_editor.dart';
+import 'package:kancil/widgets/styled_text_controller.dart';
+import 'package:kancil/models/inline_styles.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -373,6 +375,275 @@ void main() {
       expect(find.text('Undo'), findsNothing);
       await waitForSave(tester);
       expect(savedTexts(store, 'n1'), ['one', 'three']);
+    });
+
+    testWidgets('the bold button styles the selection and saves it', (
+      tester,
+    ) async {
+      await openNote(tester);
+      expect(find.byTooltip('Bold'), findsNothing);
+      await tester.tap(blockFields().at(1));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Bold'), findsOneWidget);
+      expect(find.byTooltip('Italic'), findsOneWidget);
+
+      final controller = tester
+          .widget<TextField>(blockFields().at(1))
+          .controller!;
+      controller.selection = const TextSelection(
+        baseOffset: 0,
+        extentOffset: 2,
+      );
+      await tester.pump();
+      await tester.tap(find.byTooltip('Bold'));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<IconButton>(find.byKey(const Key('format-bold')))
+            .isSelected,
+        isTrue,
+      );
+      await waitForSave(tester);
+      final json = jsonDecode(store.files['n1']!) as Map<String, dynamic>;
+      expect((json['blocks'] as List)[1], {
+        'type': 'text',
+        'text': 'two',
+        'styles': [
+          {'style': 'bold', 'start': 0, 'end': 2},
+        ],
+      });
+
+      // Reopened, the text is still bold.
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Plan'));
+      await tester.pumpAndSettle();
+      final field = tester.state<EditableTextState>(
+        find.descendant(
+          of: blockFields().at(1),
+          matching: find.byType(EditableText),
+        ),
+      );
+      final span = field.buildTextSpan();
+      final first = span.children!.first as TextSpan;
+      expect(first.text, 'tw');
+      expect(first.style!.fontWeight, FontWeight.bold);
+      expect((span.children![1] as TextSpan).style!.fontWeight, isNull);
+    });
+
+    /// Answers clipboard reads with [text].
+    void mockClipboard(WidgetTester tester, String? text) {
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async => call.method == 'Clipboard.getData'
+            ? (text == null ? null : {'text': text})
+            : null,
+      );
+    }
+
+    testWidgets('links selected text, opens the sheet again to edit it, '
+        'and removes it', (tester) async {
+      mockClipboard(tester, 'not a link');
+      await openNote(tester);
+      await tester.tap(blockFields().at(2));
+      await tester.pumpAndSettle();
+      final controller =
+          tester.widget<TextField>(blockFields().at(2)).controller!
+              as StyledTextController;
+      controller.selection = const TextSelection(
+        baseOffset: 0,
+        extentOffset: 5,
+      );
+      await tester.pump();
+      await tester.tap(find.byTooltip('Add link'));
+      await tester.pumpAndSettle();
+      expect(find.text('Add link'), findsWidgets);
+      expect(find.byKey(const Key('link-label')), findsNothing);
+      await tester.enterText(find.byKey(const Key('link-url')), 'kancil.app');
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('link-save')));
+      await tester.pumpAndSettle();
+
+      // Back in the block, with the link chip in the bar.
+      expect(controller.styleRanges, const [
+        StyleRange('link', 0, 5, url: 'https://kancil.app'),
+      ]);
+      controller.selection = const TextSelection.collapsed(offset: 2);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('open-link')), findsOneWidget);
+      expect(find.text('kancil.app'), findsOneWidget);
+      await waitForSave(tester);
+      final json = jsonDecode(store.files['n1']!) as Map<String, dynamic>;
+      expect((json['blocks'] as List)[2]['styles'], [
+        {'style': 'link', 'start': 0, 'end': 5, 'url': 'https://kancil.app'},
+      ]);
+
+      await tester.tap(find.byTooltip('Edit link'));
+      await tester.pumpAndSettle();
+      expect(find.text('https://kancil.app'), findsOneWidget);
+      await tester.enterText(
+        find.byKey(const Key('link-url')),
+        'https://example.com',
+      );
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('link-save')));
+      await tester.pumpAndSettle();
+      expect(controller.styleRanges, const [
+        StyleRange('link', 0, 5, url: 'https://example.com'),
+      ]);
+
+      controller.selection = const TextSelection.collapsed(offset: 2);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Remove link'));
+      await tester.pumpAndSettle();
+      expect(controller.styleRanges, isEmpty);
+      expect(controller.text, 'three');
+      expect(find.byKey(const Key('open-link')), findsNothing);
+    });
+
+    testWidgets('with nothing selected, a new link asks for its text', (
+      tester,
+    ) async {
+      mockClipboard(tester, null);
+      await openNote(tester);
+      await tester.tap(blockFields().first);
+      await tester.pumpAndSettle();
+      final controller =
+          tester.widget<TextField>(blockFields().first).controller!
+              as StyledTextController;
+      controller.selection = const TextSelection.collapsed(offset: 3);
+      await tester.pump();
+      await tester.tap(find.byTooltip('Add link'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('link-url')),
+        'https://example.com/',
+      );
+      await tester.enterText(find.byKey(const Key('link-label')), 'site');
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('link-save')));
+      await tester.pumpAndSettle();
+      expect(controller.text, 'onesite');
+      expect(controller.styleRanges, const [
+        StyleRange('link', 3, 7, url: 'https://example.com/'),
+      ]);
+      // Still editing the same block.
+      expect(find.byTooltip('Delete block'), findsOneWidget);
+    });
+
+    testWidgets('the link sheet refuses an address that is not one', (
+      tester,
+    ) async {
+      mockClipboard(tester, null);
+      await openNote(tester);
+      await tester.tap(blockFields().first);
+      await tester.pumpAndSettle();
+      final controller =
+          tester.widget<TextField>(blockFields().first).controller!
+              as StyledTextController;
+      controller.selection = const TextSelection(
+        baseOffset: 0,
+        extentOffset: 3,
+      );
+      await tester.pump();
+      await tester.tap(find.byTooltip('Add link'));
+      await tester.pumpAndSettle();
+      final save = find.byKey(const Key('link-save'));
+      expect(tester.widget<FilledButton>(save).onPressed, isNull);
+      await tester.enterText(find.byKey(const Key('link-url')), 'my site');
+      await tester.pump();
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Enter a web address, like example.com'),
+        findsOneWidget,
+      );
+      await tester.enterText(find.byKey(const Key('link-url')), 'mysite.com');
+      await tester.pump();
+      expect(find.text('Enter a web address, like example.com'), findsNothing);
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(controller.styleRanges, const [
+        StyleRange('link', 0, 3, url: 'https://mysite.com'),
+      ]);
+    });
+
+    testWidgets('a link from a file that is not a web link is not opened', (
+      tester,
+    ) async {
+      await store.save(
+        Note(
+          id: 'n1',
+          title: 'Plan',
+          blocks: [
+            TextBlock(
+              text: 'click',
+              styles: const [
+                StyleRange('link', 0, 5, url: 'javascript:alert(1)'),
+              ],
+            ),
+          ],
+        ),
+      );
+      await openNote(tester);
+      await tester.tap(blockFields().first);
+      await tester.pumpAndSettle();
+      final controller = tester
+          .widget<TextField>(blockFields().first)
+          .controller!;
+      controller.selection = const TextSelection.collapsed(offset: 2);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('open-link')));
+      await tester.pumpAndSettle();
+      expect(find.text('Couldn’t open javascript:alert(1)'), findsOneWidget);
+    });
+
+    testWidgets('a new link starts with a web address from the clipboard', (
+      tester,
+    ) async {
+      mockClipboard(tester, 'https://example.com/recipe');
+      await openNote(tester);
+      await tester.tap(blockFields().first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Add link'));
+      await tester.pumpAndSettle();
+      expect(find.text('https://example.com/recipe'), findsOneWidget);
+    });
+
+    testWidgets('Ctrl+I makes the selection italic', (tester) async {
+      await openNote(tester);
+      await tester.tap(blockFields().first);
+      await tester.pumpAndSettle();
+      final controller = tester
+          .widget<TextField>(blockFields().first)
+          .controller!;
+      controller.selection = const TextSelection(
+        baseOffset: 0,
+        extentOffset: 3,
+      );
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyI);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await waitForSave(tester);
+      final json = jsonDecode(store.files['n1']!) as Map<String, dynamic>;
+      expect((json['blocks'] as List)[0]['styles'], [
+        {'style': 'italic', 'start': 0, 'end': 3},
+      ]);
+    });
+
+    testWidgets('the formatting bar goes away when editing is done', (
+      tester,
+    ) async {
+      await openNote(tester);
+      await tester.tap(blockFields().first);
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Bold'), findsOneWidget);
+      await tester.tap(find.byTooltip('Done'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Bold'), findsNothing);
+      // And when the edited block is deleted.
+      await blockAction(tester, 0, 'Delete block');
+      expect(find.byTooltip('Bold'), findsNothing);
     });
 
     testWidgets('deletes the note after confirming', (tester) async {

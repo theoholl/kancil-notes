@@ -1,5 +1,8 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
+
 import 'package:material_ui/material_ui.dart'
     hide ReorderableList, SliverReorderableList;
 
@@ -9,6 +12,8 @@ import '../models/block.dart';
 import '../models/note.dart';
 import '../storage/note_store.dart';
 import '../widgets/block_tile.dart';
+import '../widgets/formatting_bar.dart';
+import '../widgets/styled_text_controller.dart';
 
 /// Shows one note as a title and a reorderable list of blocks.
 ///
@@ -53,12 +58,18 @@ class _NoteScreenState extends State<NoteScreen> {
   /// The block being edited, whose actions show in the title bar.
   String? _activeBlockId;
 
-  /// True while the "add block" menu is open, which takes focus from the
-  /// block for a moment; the block stays active meanwhile.
-  bool _choosingBlockType = false;
+  /// True while the "add block" menu or the link sheet is open, which
+  /// takes focus from the block for a moment; the block stays active
+  /// meanwhile.
+  bool _keepActiveBlock = false;
 
   /// The block that holds keyboard focus right now, if any.
   String? _focusedBlockId;
+
+  /// The text block being edited, for the bold and italic buttons.
+  final ValueNotifier<StyledTextController?> _formatTarget = ValueNotifier(
+    null,
+  );
 
   Note get _note => widget.note;
 
@@ -75,6 +86,7 @@ class _NoteScreenState extends State<NoteScreen> {
   void dispose() {
     _saveTimer?.cancel();
     _title.dispose();
+    _formatTarget.dispose();
     // The write finishes after the screen is gone; tell the caller when.
     final onClosed = widget.onClosed;
     _flush().whenComplete(() => onClosed?.call());
@@ -120,6 +132,8 @@ class _NoteScreenState extends State<NoteScreen> {
   void _deleteBlock(Block block) {
     final index = _note.removeBlock(block.id);
     if (index < 0) return;
+    // Its editor goes away without losing focus first.
+    _formatTarget.value = null;
     setState(() {});
     _changed();
     final messenger = ScaffoldMessenger.of(context);
@@ -161,7 +175,7 @@ class _NoteScreenState extends State<NoteScreen> {
     }
     if (focused) {
       if (_activeBlockId != block.id) setState(() => _activeBlockId = block.id);
-    } else if (_activeBlockId == block.id && !_choosingBlockType) {
+    } else if (_activeBlockId == block.id && !_keepActiveBlock) {
       setState(() => _activeBlockId = null);
     }
   }
@@ -209,7 +223,7 @@ class _NoteScreenState extends State<NoteScreen> {
       ),
       Offset.zero & overlay.size,
     );
-    _choosingBlockType = true;
+    _keepActiveBlock = true;
     final checklist = await showMenu<bool>(
       context: context,
       position: position,
@@ -227,7 +241,7 @@ class _NoteScreenState extends State<NoteScreen> {
         ),
       ],
     );
-    _choosingBlockType = false;
+    _keepActiveBlock = false;
     if (!mounted) return;
     if (checklist == null) {
       // Cancelled: focus usually returns to the block; follow wherever it is.
@@ -238,6 +252,47 @@ class _NoteScreenState extends State<NoteScreen> {
     }
     final index = _note.blocks.indexOf(block);
     _addBlock(checklist: checklist, index: index < 0 ? null : index + 1);
+  }
+
+  /// Asks for a link's address (and its text, when none is selected),
+  /// then adds or changes the link.
+  Future<void> _editLink(StyledTextController controller) async {
+    final focus = FocusManager.instance.primaryFocus;
+    final selection = controller.selection;
+    final link = controller.link;
+    _keepActiveBlock = true;
+    final result = await showLinkSheet(
+      context,
+      url: link?.url,
+      askLabel: link == null && selection.isCollapsed,
+    );
+    _keepActiveBlock = false;
+    if (!mounted) return;
+    focus?.requestFocus();
+    if (result == null) return;
+    controller.selection = selection;
+    if (link != null) {
+      controller.setLink(link.start, link.end, result.url);
+    } else if (selection.isCollapsed) {
+      controller.insertLink(result.label!, result.url);
+    } else {
+      controller.setLink(selection.start, selection.end, result.url);
+    }
+  }
+
+  Future<void> _openLink(String url) async {
+    var opened = false;
+    try {
+      opened =
+          isOpenableUrl(url) &&
+          await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+    } on PlatformException {
+      opened = false;
+    }
+    if (!opened && mounted) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Couldn’t open $url')));
+    }
   }
 
   void _doneEditing() {
@@ -347,82 +402,101 @@ class _NoteScreenState extends State<NoteScreen> {
           ),
         ],
       ),
-      body: CustomScrollView(
-        slivers: [
-          SliverPadding(
-            padding: const EdgeInsets.fromLTRB(4, 0, 16, 0),
-            sliver: SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(44, 8, 0, 8),
-                child: TextField(
-                  key: const Key('note-title'),
-                  controller: _title,
-                  style: theme.textTheme.headlineSmall,
-                  textCapitalization: TextCapitalization.sentences,
-                  decoration: const InputDecoration(
-                    hintText: 'Title',
-                    border: InputBorder.none,
+      body: Column(
+        children: [
+          Expanded(child: _blockList(theme, blocks)),
+          // Sits right above the keyboard while a text block is edited.
+          ValueListenableBuilder(
+            valueListenable: _formatTarget,
+            builder: (context, controller, _) => controller == null
+                ? const SizedBox.shrink()
+                : FormattingBar(
+                    controller: controller,
+                    onEditLink: () => _editLink(controller),
+                    onOpenLink: _openLink,
                   ),
-                  onChanged: (value) {
-                    _note.title = value;
-                    _changed();
-                  },
-                ),
-              ),
-            ),
-          ),
-          SliverPadding(
-            padding: const EdgeInsets.fromLTRB(4, 0, 16, 0),
-            sliver: SliverReorderableList(
-              itemCount: blocks.length,
-              onReorderItem: _moveBlock,
-              proxyDecorator: _dragProxy,
-              itemBuilder: (context, i) {
-                final block = blocks[i];
-                final autofocus = block.id == _focusBlockId;
-                if (autofocus) _focusBlockId = null;
-                return BlockTile(
-                  key: ValueKey(block.id),
-                  block: block,
-                  index: i,
-                  count: blocks.length,
-                  autofocus: autofocus,
-                  active: block.id == _activeBlockId,
-                  onChanged: _changed,
-                  onFocusChange: (focused) =>
-                      _onBlockFocusChange(block, focused),
-                );
-              },
-            ),
-          ),
-          SliverPadding(
-            padding: const EdgeInsets.fromLTRB(4, 0, 16, 120),
-            sliver: SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(28, 0, 0, 0),
-                child: Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    OutlinedButton.icon(
-                      key: const Key('add-text-block'),
-                      onPressed: _addBlock,
-                      icon: const Icon(Icons.notes),
-                      label: const Text('Text'),
-                    ),
-                    OutlinedButton.icon(
-                      key: const Key('add-checklist-block'),
-                      onPressed: () => _addBlock(checklist: true),
-                      icon: const Icon(Icons.checklist),
-                      label: const Text('Checklist'),
-                    ),
-                  ],
-                ),
-              ),
-            ),
           ),
         ],
       ),
+    );
+  }
+
+  Widget _blockList(ThemeData theme, List<Block> blocks) {
+    return CustomScrollView(
+      slivers: [
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(4, 0, 16, 0),
+          sliver: SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(44, 8, 0, 8),
+              child: TextField(
+                key: const Key('note-title'),
+                controller: _title,
+                style: theme.textTheme.headlineSmall,
+                textCapitalization: TextCapitalization.sentences,
+                decoration: const InputDecoration(
+                  hintText: 'Title',
+                  border: InputBorder.none,
+                ),
+                onChanged: (value) {
+                  _note.title = value;
+                  _changed();
+                },
+              ),
+            ),
+          ),
+        ),
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(4, 0, 16, 0),
+          sliver: SliverReorderableList(
+            itemCount: blocks.length,
+            onReorderItem: _moveBlock,
+            proxyDecorator: _dragProxy,
+            itemBuilder: (context, i) {
+              final block = blocks[i];
+              final autofocus = block.id == _focusBlockId;
+              if (autofocus) _focusBlockId = null;
+              return BlockTile(
+                key: ValueKey(block.id),
+                block: block,
+                index: i,
+                count: blocks.length,
+                autofocus: autofocus,
+                active: block.id == _activeBlockId,
+                onChanged: _changed,
+                formatTarget: _formatTarget,
+                onFocusChange: (focused) => _onBlockFocusChange(block, focused),
+              );
+            },
+          ),
+        ),
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(4, 0, 16, 120),
+          sliver: SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(28, 0, 0, 0),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  OutlinedButton.icon(
+                    key: const Key('add-text-block'),
+                    onPressed: _addBlock,
+                    icon: const Icon(Icons.notes),
+                    label: const Text('Text'),
+                  ),
+                  OutlinedButton.icon(
+                    key: const Key('add-checklist-block'),
+                    onPressed: () => _addBlock(checklist: true),
+                    icon: const Icon(Icons.checklist),
+                    label: const Text('Checklist'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

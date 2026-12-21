@@ -1,5 +1,7 @@
 import 'dart:math';
 
+import 'inline_styles.dart';
+
 final Random _random = Random();
 
 /// Creates a short id that is unique within the running app.
@@ -30,9 +32,17 @@ sealed class Block {
   static Block fromJson(Map<String, dynamic> json) {
     switch (json['type']) {
       case TextBlock.typeName:
+        final text = json['text'] as String? ?? '';
+        final rawStyles = json['styles'];
         return TextBlock(
-          text: json['text'] as String? ?? '',
-          extra: _extra(json, const {'type', 'text'}),
+          text: text,
+          // Read through a StyleMap, which drops parts outside the text and
+          // merges overlapping ranges.
+          styles: StyleMap.fromRanges(text.length, [
+            if (rawStyles is List)
+              for (final r in rawStyles) ?StyleRange.fromJson(r),
+          ]).toRanges(),
+          extra: _extra(json, const {'type', 'text', 'styles'}),
         );
       case ChecklistBlock.typeName:
         final rawItems = json['items'];
@@ -59,17 +69,27 @@ sealed class Block {
   };
 }
 
-/// A block of plain text, edited with Flutter's standard text field.
+/// A block of text, which can be partly bold or italic. It is edited with
+/// Flutter's standard text field.
 class TextBlock extends Block {
-  TextBlock({super.id, this.text = '', Map<String, dynamic>? extra})
-    : extra = extra ?? <String, dynamic>{};
+  TextBlock({
+    super.id,
+    this.text = '',
+    List<StyleRange>? styles,
+    Map<String, dynamic>? extra,
+  }) : styles = styles ?? <StyleRange>[],
+       extra = extra ?? <String, dynamic>{};
 
   static const typeName = 'text';
 
   String text;
 
-  /// Fields this version does not understand yet (such as style ranges
-  /// written by a newer version). They are written back unchanged.
+  /// Bold, italic and other inline styles over [text]. See
+  /// `inline_styles.dart` for how they are written to the file.
+  List<StyleRange> styles;
+
+  /// Fields this version does not understand yet. They are written back
+  /// unchanged.
   final Map<String, dynamic> extra;
 
   @override
@@ -78,7 +98,12 @@ class TextBlock extends Block {
   bool get isEmpty => text.trim().isEmpty;
 
   @override
-  Map<String, dynamic> toJson() => {...extra, 'type': type, 'text': text};
+  Map<String, dynamic> toJson() => {
+    ...extra,
+    'type': type,
+    'text': text,
+    if (styles.isNotEmpty) 'styles': [for (final r in styles) r.toJson()],
+  };
 }
 
 /// One line of a checklist: a checkbox and its own text.

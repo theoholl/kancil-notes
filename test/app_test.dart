@@ -10,6 +10,8 @@ import 'package:kancil/storage/note_store.dart';
 import 'package:kancil/widgets/checklist_block_editor.dart';
 import 'package:kancil/widgets/kancil_mascot.dart';
 import 'package:kancil/widgets/text_block_editor.dart';
+import 'package:kancil/widgets/styled_text_controller.dart';
+import 'package:kancil/models/inline_styles.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -427,6 +429,118 @@ void main() {
       expect(first.text, 'tw');
       expect(first.style!.fontWeight, FontWeight.bold);
       expect((span.children![1] as TextSpan).style!.fontWeight, isNull);
+    });
+
+    /// Answers clipboard reads with [text].
+    void mockClipboard(WidgetTester tester, String? text) {
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async => call.method == 'Clipboard.getData'
+            ? (text == null ? null : {'text': text})
+            : null,
+      );
+    }
+
+    testWidgets('links selected text, opens the sheet again to edit it, '
+        'and removes it', (tester) async {
+      mockClipboard(tester, 'not a link');
+      await openNote(tester);
+      await tester.tap(blockFields().at(2));
+      await tester.pumpAndSettle();
+      final controller =
+          tester.widget<TextField>(blockFields().at(2)).controller!
+              as StyledTextController;
+      controller.selection = const TextSelection(
+        baseOffset: 0,
+        extentOffset: 5,
+      );
+      await tester.pump();
+      await tester.tap(find.byTooltip('Add link'));
+      await tester.pumpAndSettle();
+      expect(find.text('Add link'), findsWidgets);
+      expect(find.byKey(const Key('link-label')), findsNothing);
+      await tester.enterText(find.byKey(const Key('link-url')), 'kancil.app');
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('link-save')));
+      await tester.pumpAndSettle();
+
+      // Back in the block, with the link chip in the bar.
+      expect(controller.styleRanges, const [
+        StyleRange('link', 0, 5, url: 'https://kancil.app'),
+      ]);
+      controller.selection = const TextSelection.collapsed(offset: 2);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('open-link')), findsOneWidget);
+      expect(find.text('kancil.app'), findsOneWidget);
+      await waitForSave(tester);
+      final json = jsonDecode(store.files['n1']!) as Map<String, dynamic>;
+      expect((json['blocks'] as List)[2]['styles'], [
+        {'style': 'link', 'start': 0, 'end': 5, 'url': 'https://kancil.app'},
+      ]);
+
+      await tester.tap(find.byTooltip('Edit link'));
+      await tester.pumpAndSettle();
+      expect(find.text('https://kancil.app'), findsOneWidget);
+      await tester.enterText(
+        find.byKey(const Key('link-url')),
+        'https://example.com',
+      );
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('link-save')));
+      await tester.pumpAndSettle();
+      expect(controller.styleRanges, const [
+        StyleRange('link', 0, 5, url: 'https://example.com'),
+      ]);
+
+      controller.selection = const TextSelection.collapsed(offset: 2);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Remove link'));
+      await tester.pumpAndSettle();
+      expect(controller.styleRanges, isEmpty);
+      expect(controller.text, 'three');
+      expect(find.byKey(const Key('open-link')), findsNothing);
+    });
+
+    testWidgets('with nothing selected, a new link asks for its text', (
+      tester,
+    ) async {
+      mockClipboard(tester, null);
+      await openNote(tester);
+      await tester.tap(blockFields().first);
+      await tester.pumpAndSettle();
+      final controller =
+          tester.widget<TextField>(blockFields().first).controller!
+              as StyledTextController;
+      controller.selection = const TextSelection.collapsed(offset: 3);
+      await tester.pump();
+      await tester.tap(find.byTooltip('Add link'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('link-url')),
+        'https://example.com/',
+      );
+      await tester.enterText(find.byKey(const Key('link-label')), 'site');
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('link-save')));
+      await tester.pumpAndSettle();
+      expect(controller.text, 'onesite');
+      expect(controller.styleRanges, const [
+        StyleRange('link', 3, 7, url: 'https://example.com/'),
+      ]);
+      // Still editing the same block.
+      expect(find.byTooltip('Delete block'), findsOneWidget);
+    });
+
+    testWidgets('a new link starts with a web address from the clipboard', (
+      tester,
+    ) async {
+      mockClipboard(tester, 'https://example.com/recipe');
+      await openNote(tester);
+      await tester.tap(blockFields().first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Add link'));
+      await tester.pumpAndSettle();
+      expect(find.text('https://example.com/recipe'), findsOneWidget);
     });
 
     testWidgets('Ctrl+I makes the selection italic', (tester) async {

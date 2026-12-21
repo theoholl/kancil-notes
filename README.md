@@ -12,6 +12,7 @@ JSON file on your device.
   <img src="docs/screenshots/editing-block.png" width="200" alt="Editing a block, with its actions in the title bar">
   <img src="docs/screenshots/add-block.png" width="200" alt="Choosing a block type to add">
   <img src="docs/screenshots/formatting.png" width="200" alt="Bold and italic text, with the formatting bar">
+  <img src="docs/screenshots/link.png" width="200" alt="The cursor in a link, with its address and a remove button in the bar">
 </p>
 
 ## What works today
@@ -25,6 +26,11 @@ JSON file on your device.
   **B** and *I* sits above the keyboard: select text and tap one to style it,
   or tap one with nothing selected to style what you type next. Ctrl+B and
   Ctrl+I work on a hardware keyboard
+- Links in text blocks. Select text and tap the link button in the same bar
+  to give it a web address (a link already on the clipboard is filled in),
+  or tap it with nothing selected to add new linked text. Pasting a web
+  address over selected text links it too. With the cursor in a link, the
+  bar shows its address, which opens it, and buttons to edit or remove it
 - Checklist blocks: Enter adds an item (splitting the text at the cursor),
   Backspace on an empty item removes it, ticked items are struck through,
   and pressing and holding a checkbox drags its item to a new place
@@ -34,7 +40,7 @@ JSON file on your device.
   down, delete and done for that block. New blocks get the cursor right away
 - Automatic saving, one JSON file per note
 
-Next on the plan: bullet points, links,
+Next on the plan: bullet points,
 galleries, tables, search and tags.
 
 ## App icon
@@ -65,7 +71,8 @@ Each note is a file named `<id>.json`:
 ```
 
 A text block keeps its text as plain text and lists bold and italic as
-ranges beside it, so any program can still read the words. `start` and `end`
+ranges beside it, so any program can still read the words. A link is a
+range with the style `link` and a `url`. `start` and `end`
 count UTF-16 code units (as Dart and JavaScript count string positions), and
 `end` is not included. The field is left out when nothing is styled.
 
@@ -105,8 +112,8 @@ lib/
   models/                    Note and Block, and their JSON form
   storage/                   where notes are kept: files, browser, memory
   screens/                   notes list and note screen
-  widgets/                   block tile, text block editor and its
-                             bold/italic text controller
+  widgets/                   block tile, text block editor, its styled
+                             text controller, and the formatting bar
 test/                        model, file storage and app tests
 ```
 

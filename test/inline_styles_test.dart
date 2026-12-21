@@ -62,10 +62,55 @@ void main() {
       }) as TextBlock;
       expect(block.styles, const [
         StyleRange(bold, 0, 3),
-        StyleRange(italic, 3, 5),
         StyleRange('underline', 0, 1),
+        StyleRange(italic, 3, 5),
       ]);
       expect(block.extra.containsKey('styles'), isFalse);
+    });
+  });
+
+  group('Links in JSON', () {
+    test('keep their address', () {
+      final block = TextBlock(
+        text: 'See Kancil',
+        styles: const [StyleRange('link', 4, 10, url: 'https://kancil.app')],
+      );
+      final json = block.toJson();
+      expect(json['styles'], [
+        {'style': 'link', 'start': 4, 'end': 10, 'url': 'https://kancil.app'},
+      ]);
+      final copy = Block.fromJson(json) as TextBlock;
+      expect(copy.styles, block.styles);
+    });
+
+    test('a link without an address is dropped', () {
+      final block = Block.fromJson({
+        'type': 'text',
+        'text': 'abc',
+        'styles': [
+          {'style': 'link', 'start': 0, 'end': 3},
+        ],
+      }) as TextBlock;
+      expect(block.styles, isEmpty);
+    });
+
+    test('two links side by side stay apart', () {
+      final map = StyleMap.fromRanges(4, const [
+        StyleRange('link', 0, 2, url: 'https://a.example'),
+        StyleRange('link', 2, 4, url: 'https://b.example'),
+      ]);
+      expect(map.toRanges(), const [
+        StyleRange('link', 0, 2, url: 'https://a.example'),
+        StyleRange('link', 2, 4, url: 'https://b.example'),
+      ]);
+    });
+
+    test('a block can hold many links', () {
+      final ranges = [
+        for (var i = 0; i < 100; i++)
+          StyleRange('link', i, i + 1, url: 'https://example.com/$i'),
+      ];
+      expect(StyleMap.fromRanges(100, ranges).toRanges(), ranges);
     });
   });
 
@@ -151,6 +196,71 @@ void main() {
       expect(c.isActive(italic), isFalse);
       type(c, 'x');
       expect(c.styleRanges, isEmpty);
+    });
+
+    const url = 'https://example.com';
+    const linked = [StyleRange('link', 4, 8, url: url)];
+
+    test('typing at the ends of a link does not grow it', () {
+      final c = make('see this now', linked);
+      select(c, 8);
+      type(c, '!');
+      select(c, 4);
+      type(c, '>');
+      expect(c.text, 'see >this! now');
+      expect(c.styleRanges, const [StyleRange('link', 5, 9, url: url)]);
+    });
+
+    test('typing inside a link grows it', () {
+      final c = make('see this now', linked);
+      select(c, 6);
+      type(c, 'xx');
+      expect(c.styleRanges, const [StyleRange('link', 4, 10, url: url)]);
+    });
+
+    test('finds the link at the cursor, and removes it', () {
+      final c = make('see this now', linked);
+      select(c, 2);
+      expect(c.link, isNull);
+      select(c, 8);
+      expect(c.link, (url: url, start: 4, end: 8));
+      select(c, 5, 7);
+      expect(c.link?.url, url);
+      c.removeLink(4, 8);
+      expect(c.styleRanges, isEmpty);
+      expect(c.text, 'see this now');
+    });
+
+    test('links the selection, replacing an old link', () {
+      final c = make('see this now', linked);
+      c.setLink(0, 8, 'https://other.example');
+      expect(c.styleRanges, const [
+        StyleRange('link', 0, 8, url: 'https://other.example'),
+      ]);
+    });
+
+    test('inserts linked text at the cursor', () {
+      final c = make('Go to ');
+      select(c, 6);
+      c.insertLink('Kancil', url);
+      expect(c.text, 'Go to Kancil');
+      expect(c.styleRanges, const [StyleRange('link', 6, 12, url: url)]);
+      type(c, '.');
+      expect(c.styleRanges, const [StyleRange('link', 6, 12, url: url)]);
+    });
+
+    test('pasting a web address over selected text links it', () {
+      final c = make('read the docs please');
+      select(c, 9, 13);
+      type(c, 'https://docs.example.com/start');
+      expect(c.text, 'read the docs please');
+      expect(c.styleRanges, const [
+        StyleRange('link', 9, 13, url: 'https://docs.example.com/start'),
+      ]);
+      // Other text still replaces the selection.
+      select(c, 0, 4);
+      type(c, 'skim');
+      expect(c.text, 'skim the docs please');
     });
 
     test('revision changes with text and styles, not with the cursor', () {

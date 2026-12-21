@@ -1,15 +1,18 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
+
 import 'package:material_ui/material_ui.dart'
     hide ReorderableList, SliverReorderableList;
 
 import '../widgets/reorder/reorderable_list.dart';
 
 import '../models/block.dart';
-import '../models/inline_styles.dart';
 import '../models/note.dart';
 import '../storage/note_store.dart';
 import '../widgets/block_tile.dart';
+import '../widgets/formatting_bar.dart';
 import '../widgets/styled_text_controller.dart';
 
 /// Shows one note as a title and a reorderable list of blocks.
@@ -55,9 +58,10 @@ class _NoteScreenState extends State<NoteScreen> {
   /// The block being edited, whose actions show in the title bar.
   String? _activeBlockId;
 
-  /// True while the "add block" menu is open, which takes focus from the
-  /// block for a moment; the block stays active meanwhile.
-  bool _choosingBlockType = false;
+  /// True while the "add block" menu or the link sheet is open, which
+  /// takes focus from the block for a moment; the block stays active
+  /// meanwhile.
+  bool _keepActiveBlock = false;
 
   /// The block that holds keyboard focus right now, if any.
   String? _focusedBlockId;
@@ -171,7 +175,7 @@ class _NoteScreenState extends State<NoteScreen> {
     }
     if (focused) {
       if (_activeBlockId != block.id) setState(() => _activeBlockId = block.id);
-    } else if (_activeBlockId == block.id && !_choosingBlockType) {
+    } else if (_activeBlockId == block.id && !_keepActiveBlock) {
       setState(() => _activeBlockId = null);
     }
   }
@@ -219,7 +223,7 @@ class _NoteScreenState extends State<NoteScreen> {
       ),
       Offset.zero & overlay.size,
     );
-    _choosingBlockType = true;
+    _keepActiveBlock = true;
     final checklist = await showMenu<bool>(
       context: context,
       position: position,
@@ -237,7 +241,7 @@ class _NoteScreenState extends State<NoteScreen> {
         ),
       ],
     );
-    _choosingBlockType = false;
+    _keepActiveBlock = false;
     if (!mounted) return;
     if (checklist == null) {
       // Cancelled: focus usually returns to the block; follow wherever it is.
@@ -248,6 +252,48 @@ class _NoteScreenState extends State<NoteScreen> {
     }
     final index = _note.blocks.indexOf(block);
     _addBlock(checklist: checklist, index: index < 0 ? null : index + 1);
+  }
+
+  /// Asks for a link's address (and its text, when none is selected),
+  /// then adds or changes the link.
+  Future<void> _editLink(StyledTextController controller) async {
+    final focus = FocusManager.instance.primaryFocus;
+    final selection = controller.selection;
+    final link = controller.link;
+    _keepActiveBlock = true;
+    final result = await showLinkSheet(
+      context,
+      url: link?.url,
+      askLabel: link == null && selection.isCollapsed,
+    );
+    _keepActiveBlock = false;
+    if (!mounted) return;
+    focus?.requestFocus();
+    if (result == null) return;
+    controller.selection = selection;
+    if (link != null) {
+      controller.setLink(link.start, link.end, result.url);
+    } else if (selection.isCollapsed) {
+      controller.insertLink(result.label!, result.url);
+    } else {
+      controller.setLink(selection.start, selection.end, result.url);
+    }
+  }
+
+  Future<void> _openLink(String url) async {
+    final uri = Uri.tryParse(url);
+    var opened = false;
+    try {
+      opened =
+          uri != null &&
+          await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } on PlatformException {
+      opened = false;
+    }
+    if (!opened && mounted) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Couldn’t open $url')));
+    }
   }
 
   void _doneEditing() {
@@ -365,7 +411,11 @@ class _NoteScreenState extends State<NoteScreen> {
             valueListenable: _formatTarget,
             builder: (context, controller, _) => controller == null
                 ? const SizedBox.shrink()
-                : FormattingBar(controller: controller),
+                : FormattingBar(
+                    controller: controller,
+                    onEditLink: () => _editLink(controller),
+                    onOpenLink: _openLink,
+                  ),
           ),
         ],
       ),
@@ -448,57 +498,6 @@ class _NoteScreenState extends State<NoteScreen> {
           ),
         ),
       ],
-    );
-  }
-}
-
-/// Bold and italic buttons for the text block being edited.
-class FormattingBar extends StatelessWidget {
-  const FormattingBar({super.key, required this.controller});
-
-  final StyledTextController controller;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    Widget button(String style, IconData icon, String tooltip) {
-      final on = controller.isActive(style);
-      return IconButton(
-        key: Key('format-$style'),
-        tooltip: tooltip,
-        icon: Icon(icon),
-        isSelected: on,
-        style: IconButton.styleFrom(
-          backgroundColor: on ? theme.colorScheme.secondaryContainer : null,
-          foregroundColor: on
-              ? theme.colorScheme.onSecondaryContainer
-              : theme.colorScheme.onSurfaceVariant,
-        ),
-        onPressed: () => controller.toggle(style),
-      );
-    }
-
-    // Tapping the bar must not count as tapping outside the text field.
-    return TextFieldTapRegion(
-      child: Material(
-        color: theme.colorScheme.surfaceContainer,
-        child: SafeArea(
-          top: false,
-          child: SizedBox(
-            height: 48,
-            child: ListenableBuilder(
-              listenable: controller,
-              builder: (context, _) => Row(
-                children: [
-                  const SizedBox(width: 12),
-                  button(InlineStyle.bold, Icons.format_bold, 'Bold'),
-                  button(InlineStyle.italic, Icons.format_italic, 'Italic'),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
     );
   }
 }

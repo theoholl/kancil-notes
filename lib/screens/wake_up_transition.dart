@@ -140,16 +140,45 @@ class _Jump {
       fromGround = _groundOf(from, _restBox),
       toGround = _groundOf(to, _standBox) {
     // A thrown ball's path: sideways at a steady speed, up and down under
-    // gravity, peaking [_apex] above where it lands.
+    // gravity, peaking a little above where it lands. If that would lift
+    // the ear tips out of view at the top, peak lower.
+    var apex = _apex;
+    for (var i = 0; i < 4; i++) {
+      _aim(apex);
+      final overshoot = _margin - _highestPoint();
+      if (overshoot <= 0) break;
+      apex = math.max(0, apex - overshoot - 1);
+    }
+  }
+
+  /// Sets the path so that it peaks [apex] above where it lands.
+  void _aim(double apex) {
     final drop = toGround.dy - fromGround.dy;
-    final peak = math.min(drop, 0.0) - _apex;
+    final peak = math.min(drop, 0.0) - apex;
     // y(t) = b·t + c·t², with y(1) = drop and the lowest point at peak.
     final root = math.sqrt(math.max(0, peak * (peak - drop)));
     var b = 2 * peak - 2 * root;
-    if (-b / (2 * (drop - b)) >= 1) b = 2 * peak + 2 * root;
+    if (drop - b == 0 || -b / (2 * (drop - b)) >= 1) b = 2 * peak + 2 * root;
     _b = b;
     _c = drop - b;
   }
+
+  /// The highest point Kancil's ears reach in the air, in this widget's
+  /// coordinates.
+  double _highestPoint() {
+    var top = double.infinity;
+    for (var i = 0; i <= 40; i++) {
+      final time = lerpDouble(_takeOff, _touchDown, i / 40)!;
+      final y =
+          groundAt(time).dy +
+          (kancilTop(stanceAt(time)) - KancilStance.ground) * scaleAt(time);
+      top = math.min(top, y);
+    }
+    return top;
+  }
+
+  /// How close to the top the ears may come.
+  static const _margin = 4.0;
 
   static const length = 1.5;
   static const _takeOff = 0.65;
@@ -174,7 +203,7 @@ class _Jump {
 
   final double fromScale, toScale;
   final Offset fromGround, toGround;
-  late final double _b, _c;
+  double _b = 0, _c = 0;
 
   /// How far through the flight [time] is, from 0 to 1.
   static double flight(double time) => _span(time, _takeOff, _touchDown);

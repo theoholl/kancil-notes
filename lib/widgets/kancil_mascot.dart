@@ -41,7 +41,7 @@ class KancilMascot extends StatelessWidget {
   /// The part of the drawing's coordinate space each pose fills.
   static Rect viewBoxOf(KancilPose pose) => switch (pose) {
     KancilPose.standing => const Rect.fromLTWH(28, 4, 174, 156),
-    KancilPose.resting => const Rect.fromLTWH(30, 36, 172, 126),
+    KancilPose.resting => const Rect.fromLTWH(30, 40, 172, 122),
   };
 
   /// The stance each pose is drawn in.
@@ -83,6 +83,7 @@ class KancilStance {
     required this.farFront,
     this.backBend = -1,
     this.frontBend = 1,
+    this.haunch = 0,
   });
 
   /// The height of the ground, where hooves rest.
@@ -112,6 +113,11 @@ class KancilStance {
   /// lets one stance blend into another.
   final double backBend, frontBend;
 
+  /// How far the legs are folded flat under the body, from 0 (free) to 1
+  /// (lying down: the hind legs a wide haunch, the front legs stretched
+  /// forward along the ground).
+  final double haunch;
+
   static const standing = KancilStance(
     nearBack: Offset(66, 150),
     farBack: Offset(78, 150),
@@ -119,17 +125,21 @@ class KancilStance {
     farFront: Offset(141, 150),
   );
 
-  /// Lying down, legs folded under, eyes closed.
+  /// Lying down, eyes closed: the body rests just above the ground, the
+  /// hind legs fold into a haunch and the front legs lie stretched forward.
   static const resting = KancilStance(
-    lift: 30,
+    lift: 34,
     headTilt: -6,
     eyeOpen: 0,
-    nearBack: Offset(58, 150),
-    farBack: Offset(72, 150),
-    nearFront: Offset(120, 150),
-    farFront: Offset(130, 150),
+    // The hind legs are drawn folded (see _Leg.folded); these only matter
+    // on the way to or from lying down.
+    nearBack: Offset(70, 153),
+    farBack: Offset(82, 153),
+    nearFront: Offset(166, 153),
+    farFront: Offset(160, 153),
     backBend: 1,
     frontBend: 1,
+    haunch: 1,
   );
 
   /// Gathering for a jump: low, hindquarters down, looking up.
@@ -203,8 +213,30 @@ class KancilStance {
         farFront: Offset.lerp(a.farFront, b.farFront, t)!,
         backBend: lerpDouble(a.backBend, b.backBend, t)!,
         frontBend: lerpDouble(a.frontBend, b.frontBend, t)!,
+        haunch: lerpDouble(a.haunch, b.haunch, t)!,
       );
 }
+
+/// The highest point of Kancil in [stance] (the tip of an ear), as a y
+/// coordinate in the drawing's own coordinates.
+double kancilTop(KancilStance stance) {
+  final head = _headMatrix(stance);
+  return [for (final tip in _earTips) MatrixUtils.transformPoint(head, tip).dy]
+      .reduce(math.min);
+}
+
+Matrix4 _bodyMatrix(KancilStance stance) => Matrix4.identity()
+  ..translateByDouble(stance.shift, stance.lift, 0, 1)
+  ..translateByDouble(_bodyPivot.dx, _bodyPivot.dy, 0, 1)
+  ..rotateZ(stance.tilt * math.pi / 180)
+  ..translateByDouble(-_bodyPivot.dx, -_bodyPivot.dy, 0, 1);
+
+Matrix4 _headMatrix(KancilStance stance) => _bodyMatrix(stance)
+  ..translateByDouble(_shoulder.dx, _shoulder.dy, 0, 1)
+  ..rotateZ(stance.headTilt * math.pi / 180)
+  ..translateByDouble(-_shoulder.dx, -_shoulder.dy, 0, 1);
+
+const _earTips = [Offset(148, 10), Offset(130, 20)];
 
 /// Paints Kancil in [stance], in the drawing's own coordinates (see
 /// [KancilStance]), without a shadow.
@@ -221,31 +253,45 @@ void paintKancil(Canvas canvas, KancilStance stance) {
     canvas.drawPath(path, seam..color = color);
   }
 
-  // The body turns about its middle, then moves.
-  final body = Matrix4.identity()
-    ..translateByDouble(stance.shift, stance.lift, 0, 1)
-    ..translateByDouble(_bodyPivot.dx, _bodyPivot.dy, 0, 1)
-    ..rotateZ(stance.tilt * math.pi / 180)
-    ..translateByDouble(-_bodyPivot.dx, -_bodyPivot.dy, 0, 1);
-  // The neck and head turn about the shoulder, on top of that.
-  final head = body.clone()
-    ..translateByDouble(_shoulder.dx, _shoulder.dy, 0, 1)
-    ..rotateZ(stance.headTilt * math.pi / 180)
-    ..translateByDouble(-_shoulder.dx, -_shoulder.dy, 0, 1);
+  // The body turns about its middle, then moves; the neck and head turn
+  // about the shoulder, on top of that.
+  final body = _bodyMatrix(stance);
+  final head = _headMatrix(stance);
   Offset at(Matrix4 m, Offset p) => MatrixUtils.transformPoint(m, p);
 
+  final fold = stance.haunch.clamp(0.0, 1.0);
+  // Folded under, the hind hooves (and the far front one, hidden behind
+  // the near front leg) tuck away out of sight.
+  final tucked = 1 - fold;
   final legs = [
-    (_farBack, stance.farBack, stance.backBend),
-    (_farFront, stance.farFront, stance.frontBend),
-    (_nearBack, stance.nearBack, stance.backBend),
-    (_nearFront, stance.nearFront, stance.frontBend),
+    (_farBack, stance.farBack, stance.backBend, tucked),
+    (_farFront, stance.farFront, stance.frontBend, tucked),
+    (_nearBack, stance.nearBack, stance.backBend, tucked),
+    (_nearFront, stance.nearFront, stance.frontBend, 1.0),
   ];
   final hooves = <List<Offset>>[];
   void leg(int i) {
-    final (spec, ankle, bend) = legs[i];
+    final (spec, ankle, bend, hoof) = legs[i];
     final shape = spec.shape(at(body, spec.hip), ankle, bend);
-    facet(spec.color, shape.leg);
-    hooves.add(shape.hoof);
+    final folded = spec.folded;
+    facet(
+      spec.color,
+      folded == null || fold == 0
+          ? shape.leg
+          : [
+              for (var j = 0; j < shape.leg.length; j++)
+                Offset.lerp(shape.leg[j], at(body, folded[j]), fold)!,
+            ],
+    );
+    if (hoof > 0.05) {
+      final top = shape.hoof[0], top2 = shape.hoof[1];
+      hooves.add([
+        top,
+        top2,
+        Offset.lerp(top2, shape.hoof[2], hoof)!,
+        Offset.lerp(top, shape.hoof[3], hoof)!,
+      ]);
+    }
   }
 
   leg(0);
@@ -367,7 +413,13 @@ class _Leg {
     required this.lower,
     required this.widths,
     required this.color,
+    this.folded,
   });
+
+  /// The leg folded flat under the lying body, as the six corners of
+  /// [shape]'s leg, in the body's own coordinates. Null if the leg has no
+  /// folded shape of its own.
+  final List<Offset>? folded;
 
   /// Where the leg meets the body, in the body's own coordinates.
   final Offset hip;
@@ -432,12 +484,22 @@ class _Leg {
   }
 }
 
+// Folded, a hind leg is a wedge from the rump down to the ground, as in a
+// paper fold. The corners follow the order of _Leg.shape's outline.
 const _nearBack = _Leg(
   hip: Offset(61, 103),
   upper: 23,
   lower: 26,
   widths: (13, 6, 4),
   color: _dark,
+  folded: [
+    Offset(54, 96),
+    Offset(80, 112),
+    Offset(98, 120),
+    Offset(96, 121),
+    Offset(60, 122),
+    Offset(52, 106),
+  ],
 );
 const _farBack = _Leg(
   hip: Offset(74, 106),
@@ -445,13 +507,30 @@ const _farBack = _Leg(
   lower: 26,
   widths: (9, 5, 4),
   color: _shade,
+  folded: [
+    Offset(70, 104),
+    Offset(86, 108),
+    Offset(100, 112),
+    Offset(98, 121),
+    Offset(80, 120),
+    Offset(66, 118),
+  ],
 );
+// Folded, a front leg lies flat and forward along the ground.
 const _nearFront = _Leg(
   hip: Offset(132, 106),
   upper: 21,
   lower: 25,
   widths: (10, 5, 4),
   color: _mid,
+  folded: [
+    Offset(127, 106),
+    Offset(150, 112),
+    Offset(166, 118),
+    Offset(166, 121),
+    Offset(148, 122),
+    Offset(130, 122),
+  ],
 );
 const _farFront = _Leg(
   hip: Offset(142.5, 103),
@@ -459,6 +538,14 @@ const _farFront = _Leg(
   lower: 26,
   widths: (7, 4.5, 4),
   color: _shade,
+  folded: [
+    Offset(132, 108),
+    Offset(148, 112),
+    Offset(160, 117),
+    Offset(160, 120),
+    Offset(146, 121),
+    Offset(134, 121),
+  ],
 );
 
 const _tail = [

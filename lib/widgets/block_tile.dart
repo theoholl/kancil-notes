@@ -5,6 +5,7 @@ import '../models/block.dart';
 import 'reorder/reorderable_list.dart';
 import 'checklist_block_editor.dart';
 import 'image_block_view.dart';
+import 'table_block_editor.dart';
 import 'styled_text_controller.dart';
 import 'text_block_editor.dart';
 
@@ -27,6 +28,7 @@ class BlockTile extends StatelessWidget {
     this.loadImage,
     this.onDelete,
     this.onAddImages,
+    this.tableTarget,
   });
 
   final Block block;
@@ -48,6 +50,9 @@ class BlockTile extends StatelessWidget {
   /// Deletes the block. Image blocks use it when their only picture is
   /// deleted in the full-screen viewer.
   final VoidCallback? onDelete;
+
+  /// Passed to tables for the note's table bar.
+  final ValueNotifier<TableEditing?>? tableTarget;
 
   /// Asks for more pictures for an image block.
   final Future<void> Function()? onAddImages;
@@ -124,6 +129,13 @@ class BlockTile extends StatelessWidget {
                   onChanged: onChanged,
                   onDelete: onDelete,
                   onAddImages: onAddImages,
+                ),
+                final TableBlock b => TableBlockEditor(
+                  key: Key('table-block-${block.id}'),
+                  block: b,
+                  autofocus: autofocus,
+                  onChanged: onChanged,
+                  tableTarget: tableTarget,
                 ),
                 final UnknownBlock b => _UnknownBlockView(block: b),
               },

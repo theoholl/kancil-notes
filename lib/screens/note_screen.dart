@@ -14,6 +14,7 @@ import '../storage/note_store.dart';
 import '../widgets/block_tile.dart';
 import '../widgets/formatting_bar.dart';
 import '../widgets/image_block_view.dart';
+import '../widgets/table_block_editor.dart';
 import '../widgets/styled_text_controller.dart';
 
 /// Shows one note as a title and a reorderable list of blocks.
@@ -72,6 +73,9 @@ class _NoteScreenState extends State<NoteScreen> {
   String? _focusedBlockId;
 
   /// The text block being edited, for the bold and italic buttons.
+  /// The table being edited, for the row and column buttons.
+  final ValueNotifier<TableEditing?> _tableTarget = ValueNotifier(null);
+
   final ValueNotifier<StyledTextController?> _formatTarget = ValueNotifier(
     null,
   );
@@ -92,6 +96,7 @@ class _NoteScreenState extends State<NoteScreen> {
     _saveTimer?.cancel();
     _title.dispose();
     _formatTarget.dispose();
+    _tableTarget.dispose();
     // The write finishes after the screen is gone; tell the caller when.
     final onClosed = widget.onClosed;
     _flush().whenComplete(() => onClosed?.call());
@@ -124,9 +129,11 @@ class _NoteScreenState extends State<NoteScreen> {
   }
 
   /// Adds a block at [index] (the end by default) and puts the cursor in it.
-  void _addBlock({bool checklist = false, int? index}) {
+  void _addBlock({bool checklist = false, bool table = false, int? index}) {
     setState(() {
-      final block = checklist
+      final Block block = table
+          ? _note.insertTableBlock(index)
+          : checklist
           ? _note.insertChecklistBlock(index)
           : _note.insertTextBlock(index);
       _focusBlockId = block.id;
@@ -214,6 +221,7 @@ class _NoteScreenState extends State<NoteScreen> {
     if (index < 0) return;
     // Its editor goes away without losing focus first.
     _formatTarget.value = null;
+    _tableTarget.value = null;
     setState(() {});
     _changed();
     final messenger = ScaffoldMessenger.of(context);
@@ -337,6 +345,13 @@ class _NoteScreenState extends State<NoteScreen> {
             title: Text('Image'),
           ),
         ),
+        PopupMenuItem(
+          value: BlockKind.table,
+          child: ListTile(
+            leading: Icon(Icons.table_chart_outlined),
+            title: Text('Table'),
+          ),
+        ),
       ],
     );
     _keepActiveBlock = false;
@@ -353,6 +368,8 @@ class _NoteScreenState extends State<NoteScreen> {
         _addBlock(index: below);
       case BlockKind.checklist:
         _addBlock(checklist: true, index: below);
+      case BlockKind.table:
+        _addBlock(table: true, index: below);
       case BlockKind.image:
         await _addImage(index: below);
     }
@@ -500,6 +517,13 @@ class _NoteScreenState extends State<NoteScreen> {
       body: Column(
         children: [
           Expanded(child: _blockList(theme, blocks)),
+          // Sits right above the keyboard while a table is edited.
+          ValueListenableBuilder(
+            valueListenable: _tableTarget,
+            builder: (context, editing, _) => editing == null
+                ? const SizedBox.shrink()
+                : TableBar(editing: editing),
+          ),
           // Sits right above the keyboard while a text block is edited.
           ValueListenableBuilder(
             valueListenable: _formatTarget,
@@ -560,6 +584,7 @@ class _NoteScreenState extends State<NoteScreen> {
                 active: block.id == _activeBlockId,
                 onChanged: _changed,
                 formatTarget: _formatTarget,
+                tableTarget: _tableTarget,
                 loadImage: widget.store.loadImage,
                 onDelete: () => _deleteBlock(block),
                 onAddImages: block is ImageBlock
@@ -597,6 +622,12 @@ class _NoteScreenState extends State<NoteScreen> {
                     icon: const Icon(Icons.image_outlined),
                     label: const Text('Image'),
                   ),
+                  OutlinedButton.icon(
+                    key: const Key('add-table-block'),
+                    onPressed: () => _addBlock(table: true),
+                    icon: const Icon(Icons.table_chart_outlined),
+                    label: const Text('Table'),
+                  ),
                 ],
               ),
             ),
@@ -608,4 +639,4 @@ class _NoteScreenState extends State<NoteScreen> {
 }
 
 /// The kinds of block the "add block" menu offers.
-enum BlockKind { text, checklist, image }
+enum BlockKind { text, checklist, image, table }

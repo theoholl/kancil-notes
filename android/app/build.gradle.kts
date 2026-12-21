@@ -29,6 +29,14 @@ android {
         versionName = flutter.versionName
     }
 
+    lint {
+        // The release build's quick lint pass crashes inside lint itself
+        // while reading image_picker_android's Java sources (a
+        // NoSuchMethodError in its JavaDoc parser), which fails the APK
+        // build. Lint can still be run on its own with `gradlew lint`.
+        checkReleaseBuilds = false
+    }
+
     buildTypes {
         release {
             // TODO: Add your own signing config for the release build.

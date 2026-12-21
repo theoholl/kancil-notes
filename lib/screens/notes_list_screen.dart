@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
@@ -6,6 +7,7 @@ import '../models/note.dart';
 import '../storage/note_store.dart';
 import '../widgets/batik_background.dart';
 import '../widgets/kancil_mascot.dart';
+import 'fetch_note_overlay.dart';
 import 'note_screen.dart';
 import 'wake_up_transition.dart';
 
@@ -19,8 +21,27 @@ class NotesListScreen extends StatefulWidget {
   State<NotesListScreen> createState() => _NotesListScreenState();
 }
 
-class _NotesListScreenState extends State<NotesListScreen> {
+class _NotesListScreenState extends State<NotesListScreen>
+    with SingleTickerProviderStateMixin {
   List<Note>? _notes;
+
+  /// The deleted note whose Undo bar is showing. Its file is removed only
+  /// once the bar has gone without Undo being tapped.
+  String? _pendingId;
+  int _pendingIndex = 0;
+
+  /// The deleted note that is still in [_notes] while its place closes up
+  /// (or opens again for Undo), and how open its place is.
+  String? _gapId;
+  late final _gap = AnimationController(vsync: this, value: 1);
+  final _gapTile = GlobalKey();
+
+  /// Whether the note's paper is out of the list, with Kancil.
+  bool _paperOut = false;
+
+  /// Whether Kancil has left the greeting card to fetch a note.
+  bool _kancilOut = false;
+  final _fetch = GlobalKey<FetchNoteOverlayState>();
 
   /// True while Kancil wakes up for the first note.
   bool _wakingUp = false;
@@ -33,12 +54,21 @@ class _NotesListScreenState extends State<NotesListScreen> {
     _reload();
   }
 
+  @override
+  void dispose() {
+    _gap.dispose();
+    super.dispose();
+  }
+
   Object? _error;
 
   Future<void> _reload() async {
     try {
       final notes = await widget.store.listNotes();
       if (!mounted) return;
+      // A deleted note waiting for its Undo bar to go isn't shown, unless
+      // its place in the list is still closing up.
+      notes.removeWhere((n) => n.id == _pendingId && n.id != _gapId);
       setState(() {
         _notes = notes;
         _error = null;
@@ -75,7 +105,11 @@ class _NotesListScreenState extends State<NotesListScreen> {
         deleted != true &&
         !note.isBlank &&
         !MediaQuery.disableAnimationsOf(context);
-    if (!firstNote) {
+    // A new note deleted before anything was written in it just goes.
+    final withUndo = deleted == true && !(isNew && note.isBlank);
+    if (withUndo) {
+      _markDeleted(note);
+    } else if (!firstNote) {
       _showLocally(
         note,
         deleted: deleted == true,
@@ -91,6 +125,7 @@ class _NotesListScreenState extends State<NotesListScreen> {
       });
     }
     await _reload();
+    if (withUndo) unawaited(_carryAway(note));
     // Every note is saved now, so pictures of deleted image blocks or
     // notes can go. Not after a timeout, when the save may still be due.
     if (closed.isCompleted) unawaited(_removeUnusedImages());
@@ -102,6 +137,159 @@ class _NotesListScreenState extends State<NotesListScreen> {
     } catch (_) {
       // Only tidying up; try again next time.
     }
+  }
+
+  /// Keeps [note] in the list for now, so it can fold up there once the
+  /// note screen has closed, and waits for the Undo bar before removing its
+  /// file.
+  void _markDeleted(Note note) {
+    final notes = _notes;
+    if (notes == null) return;
+    // Only one note can be undone at a time.
+    final earlier = _pendingId;
+    if (earlier != null) {
+      ScaffoldMessenger.of(context).hideCurrentSnackBar();
+      unawaited(_deleteForGood(earlier));
+    }
+    setState(() {
+      if (_gapId != null) notes.removeWhere((n) => n.id == _gapId);
+      if (!notes.any((n) => n.id == note.id)) notes.insert(0, note);
+      _pendingId = note.id;
+      _gapId = note.id;
+      _gap.value = 1;
+      _paperOut = false;
+    });
+    // Without motion, it just goes.
+    if (MediaQuery.disableAnimationsOf(context)) _takeOut(note.id);
+  }
+
+  /// Shows the Undo bar for [note], and folds it up for Kancil to carry
+  /// away.
+  Future<void> _carryAway(Note note) async {
+    final id = note.id;
+    if (_pendingId != id || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.hideCurrentSnackBar();
+    messenger
+        .showSnackBar(
+          SnackBar(
+            content: const Text('Note deleted'),
+            // Tapping Undo isn't the only way to close it: it goes by
+            // itself, as with other short messages.
+            persist: false,
+            duration: const Duration(seconds: 5),
+            action: SnackBarAction(label: 'Undo', onPressed: () => _undo(note)),
+          ),
+        )
+        .closed
+        .then((_) {
+          if (_pendingId == id) _deleteForGood(id);
+        });
+
+    final tile = MediaQuery.disableAnimationsOf(context) ? null : _tileRect();
+    if (tile == null) {
+      _takeOut(id);
+      return;
+    }
+    setState(() {
+      _paperOut = true;
+      _kancilOut = true;
+    });
+    // Once the note has creased into a square, the notes below move up.
+    unawaited(
+      Future.delayed(const Duration(milliseconds: 280), () {
+        if (mounted && _gapId == id && _pendingId == id) {
+          _gap.animateTo(
+            0,
+            duration: const Duration(milliseconds: 380),
+            curve: Curves.easeInOut,
+          );
+        }
+      }),
+    );
+    await _fetch.currentState?.carryAway(tile);
+    if (mounted && _gapId == id && _pendingId == id) _takeOut(id);
+  }
+
+  /// Takes the deleted note out of the list, remembering its place.
+  void _takeOut(String id) {
+    final notes = _notes;
+    if (notes == null) return;
+    setState(() {
+      final i = notes.indexWhere((n) => n.id == id);
+      if (i >= 0) {
+        _pendingIndex = i;
+        notes.removeAt(i);
+      }
+      if (_gapId == id) _gapId = null;
+      _paperOut = false;
+      _gap.value = 1;
+    });
+  }
+
+  /// Brings the deleted [note] back to its place.
+  Future<void> _undo(Note note) async {
+    final id = note.id;
+    final notes = _notes;
+    if (_pendingId != id || notes == null) return;
+    final animate = !MediaQuery.disableAnimationsOf(context);
+    setState(() {
+      _pendingId = null;
+      if (!notes.any((n) => n.id == id)) {
+        notes.insert(math.min(_pendingIndex, notes.length), note);
+        _gapId = id;
+        _gap.value = 0;
+        _paperOut = true;
+      }
+    });
+    Rect? tile;
+    if (animate && _gapId == id) {
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted || _gapId != id) return;
+      tile = _tileRect();
+    }
+    final fetch = _fetch.currentState;
+    if (tile != null && fetch != null) {
+      setState(() => _kancilOut = true);
+      // The note's place opens as its paper rises back up.
+      await fetch.bringBack(
+        tile,
+        onRise: () => _gap.animateTo(
+          1,
+          duration: const Duration(milliseconds: 450),
+          curve: Curves.easeInOut,
+        ),
+      );
+    }
+    if (!mounted || _gapId != id) return;
+    setState(() {
+      _gapId = null;
+      _paperOut = false;
+      _gap.value = 1;
+    });
+  }
+
+  /// Removes the note's file for good, and its pictures if no other note
+  /// uses them.
+  Future<void> _deleteForGood(String id) async {
+    if (_pendingId == id) _pendingId = null;
+    try {
+      await widget.store.delete(id);
+    } catch (_) {
+      // It stays; it will be listed again next time.
+      return;
+    }
+    await _removeUnusedImages();
+  }
+
+  /// Where the closing note's tile is, over the list.
+  Rect? _tileRect() {
+    final tile = _gapTile.currentContext?.findRenderObject() as RenderBox?;
+    final over = _fetch.currentContext?.findRenderObject() as RenderBox?;
+    if (tile == null || over == null || !tile.attached) return null;
+    final rect = tile.localToGlobal(Offset.zero, ancestor: over) & tile.size;
+    // Not if it's scrolled out of sight.
+    return rect.overlaps(Offset.zero & over.size) ? rect : null;
   }
 
   /// Updates the list in memory after [note] was closed: a deleted note
@@ -142,19 +330,42 @@ class _NotesListScreenState extends State<NotesListScreen> {
   }
 
   Widget _list(List<Note> notes, {bool hideMascot = false}) {
-    return ListView.separated(
+    return ListView.builder(
       padding: const EdgeInsets.only(bottom: 96),
       // The greeting comes first, then one tile per note.
       itemCount: notes.length + 1,
-      separatorBuilder: (_, i) =>
-          i == 0 ? const SizedBox.shrink() : const Divider(height: 1),
-      itemBuilder: (context, i) => i == 0
-          ? _Greeting(
-              noteCount: notes.length,
-              mascotKey: _greetingKancil,
-              hideMascot: hideMascot,
-            )
-          : _NoteTile(note: notes[i - 1], onTap: () => _open(notes[i - 1])),
+      itemBuilder: (context, i) {
+        if (i == 0) {
+          return _Greeting(
+            noteCount: notes.where((n) => n.id != _pendingId).length,
+            mascotKey: _greetingKancil,
+            hideMascot: hideMascot,
+            mascotAway: _kancilOut,
+          );
+        }
+        final note = notes[i - 1];
+        final closing = note.id == _gapId;
+        Widget tile = _NoteTile(
+          key: closing ? _gapTile : null,
+          note: note,
+          onTap: () => _open(note),
+        );
+        // Each tile has the divider above it, so that both close up
+        // together when a note is deleted.
+        if (i > 1) {
+          tile = Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [const Divider(height: 1), tile],
+          );
+        }
+        if (!closing) return KeyedSubtree(key: ValueKey(note.id), child: tile);
+        return SizeTransition(
+          key: ValueKey(note.id),
+          sizeFactor: _gap,
+          alignment: Alignment.topCenter,
+          child: Opacity(opacity: _paperOut ? 0 : 1, child: tile),
+        );
+      },
     );
   }
 
@@ -196,6 +407,14 @@ class _NotesListScreenState extends State<NotesListScreen> {
         children: [
           const Positioned.fill(child: BatikBackground()),
           Positioned.fill(child: _body(notes)),
+          Positioned.fill(
+            child: FetchNoteOverlay(
+              key: _fetch,
+              onIdle: () {
+                if (mounted) setState(() => _kancilOut = false);
+              },
+            ),
+          ),
         ],
       ),
       floatingActionButton: FloatingActionButton.extended(
@@ -213,9 +432,13 @@ class _Greeting extends StatelessWidget {
     required this.noteCount,
     this.mascotKey,
     this.hideMascot = false,
+    this.mascotAway = false,
   });
 
   final int noteCount;
+
+  /// Fades Kancil out while it's off fetching a deleted note.
+  final bool mascotAway;
   final Key? mascotKey;
 
   /// Keeps Kancil's place but doesn't show it, while it hops in.
@@ -264,7 +487,11 @@ class _Greeting extends StatelessWidget {
               Opacity(
                 key: mascotKey,
                 opacity: hideMascot ? 0 : 1,
-                child: const KancilMascot(width: 112),
+                child: AnimatedOpacity(
+                  opacity: mascotAway ? 0 : 1,
+                  duration: const Duration(milliseconds: 250),
+                  child: const KancilMascot(width: 112),
+                ),
               ),
             ],
           ),
@@ -282,7 +509,7 @@ String greetingFor(DateTime time) {
 }
 
 class _NoteTile extends StatelessWidget {
-  const _NoteTile({required this.note, required this.onTap});
+  const _NoteTile({super.key, required this.note, required this.onTap});
 
   final Note note;
   final VoidCallback onTap;

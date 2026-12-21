@@ -472,29 +472,13 @@ class _NoteScreenState extends State<NoteScreen> {
     ];
   }
 
+  /// Closes the note and tells the list to delete it. The list removes
+  /// the file only once its Undo bar has gone, so nothing is asked here.
   Future<void> _deleteNote() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Delete this note?'),
-        content: const Text('The note file is removed from this device.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) return;
+    // Save the latest edits first, so that Undo brings them back too.
+    await _flush();
+    if (!mounted) return;
     _deleted = true;
-    _saveTimer?.cancel();
-    await widget.store.delete(_note.id);
-    // Tell the list the note is gone, so it can drop it right away.
     if (mounted) Navigator.of(context).pop(true);
   }
 

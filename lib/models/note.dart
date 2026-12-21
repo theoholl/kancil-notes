@@ -31,7 +31,9 @@ class Note {
       title.trim().isEmpty &&
       blocks.every(
         (b) =>
-            (b is TextBlock && b.isEmpty) || (b is ChecklistBlock && b.isEmpty),
+            (b is TextBlock && b.isEmpty) ||
+            (b is ChecklistBlock && b.isEmpty) ||
+            (b is TableBlock && b.isEmpty),
       );
 
   /// The text of every block, line by line, for titles and previews.
@@ -43,6 +45,11 @@ class Note {
         case ChecklistBlock():
           for (final item in b.items) {
             yield item.text;
+          }
+        case TableBlock():
+          for (final row in b.rows) {
+            final text = row.where((c) => c.trim().isNotEmpty).join(' · ');
+            if (text.isNotEmpty) yield text;
           }
         case ImageBlock():
           if (b.caption.trim().isNotEmpty) yield b.caption;
@@ -79,6 +86,13 @@ class Note {
   /// Inserts a checklist with one empty item at [index] (the end by default).
   ChecklistBlock insertChecklistBlock([int? index]) {
     final block = ChecklistBlock();
+    blocks.insert(index ?? blocks.length, block);
+    return block;
+  }
+
+  /// Inserts an empty table at [index] (the end by default).
+  TableBlock insertTableBlock([int? index]) {
+    final block = TableBlock.empty();
     blocks.insert(index ?? blocks.length, block);
     return block;
   }

@@ -83,10 +83,33 @@ sealed class Block {
             'height',
           }),
         );
+      case TableBlock.typeName:
+        final rawRows = json['rows'];
+        final rows = <List<String>>[
+          if (rawRows is List)
+            for (final row in rawRows)
+              if (row is List) [for (final cell in row) _cellText(cell)],
+        ];
+        // A table needs at least one cell; keep anything else as unknown
+        // so saving does not change it.
+        if (rows.every((r) => r.isEmpty)) {
+          return UnknownBlock(Map<String, dynamic>.of(json));
+        }
+        return TableBlock(
+          rows: rows,
+          header: json['header'] == true,
+          extra: _extra(json, const {'type', 'rows', 'header'}),
+        );
       default:
         return UnknownBlock(Map<String, dynamic>.of(json));
     }
   }
+
+  static String _cellText(Object? cell) => switch (cell) {
+    null => '',
+    final String s => s,
+    _ => '$cell',
+  };
 
   static Map<String, dynamic> _extra(
     Map<String, dynamic> json,
@@ -298,6 +321,92 @@ class ImageBlock extends Block {
     'type': type,
     'images': [for (final i in images) i.toJson()],
     if (caption.isNotEmpty) 'caption': caption,
+  };
+}
+
+/// A grid of plain text cells. The first row can be a header.
+///
+/// The grid is always rectangular, with at least one row and one column:
+/// short rows from a file are filled up with empty cells.
+class TableBlock extends Block {
+  TableBlock({
+    super.id,
+    List<List<String>>? rows,
+    this.header = false,
+    Map<String, dynamic>? extra,
+  }) : rows = _rectangular(rows),
+       extra = extra ?? <String, dynamic>{};
+
+  /// An empty table with a header row and two more rows of [columns] cells.
+  factory TableBlock.empty({int columns = 3}) => TableBlock(
+    rows: [for (var r = 0; r < 3; r++) List.filled(columns, '')],
+    header: true,
+  );
+
+  static const typeName = 'table';
+
+  final List<List<String>> rows;
+
+  /// Whether the first row is a header.
+  bool header;
+
+  final Map<String, dynamic> extra;
+
+  int get rowCount => rows.length;
+  int get columnCount => rows.first.length;
+
+  @override
+  String get type => typeName;
+
+  bool get isEmpty => rows.every((r) => r.every((c) => c.trim().isEmpty));
+
+  static List<List<String>> _rectangular(List<List<String>>? source) {
+    final rows = [for (final r in source ?? const <List<String>>[]) List.of(r)];
+    if (rows.isEmpty) rows.add(['']);
+    var width = 1;
+    for (final r in rows) {
+      if (r.length > width) width = r.length;
+    }
+    for (final r in rows) {
+      while (r.length < width) {
+        r.add('');
+      }
+    }
+    return rows;
+  }
+
+  /// Inserts an empty row at [index].
+  void insertRow(int index) => rows.insert(
+    index.clamp(0, rowCount),
+    List.filled(columnCount, '', growable: true),
+  );
+
+  /// Inserts an empty column at [index].
+  void insertColumn(int index) {
+    final at = index.clamp(0, columnCount);
+    for (final r in rows) {
+      r.insert(at, '');
+    }
+  }
+
+  /// Removes row [index] unless it is the only one. Returns the removed
+  /// cells, or null.
+  List<String>? removeRow(int index) =>
+      rowCount <= 1 ? null : rows.removeAt(index);
+
+  /// Removes column [index] unless it is the only one. Returns the removed
+  /// cells, top to bottom, or null.
+  List<String>? removeColumn(int index) {
+    if (columnCount <= 1) return null;
+    return [for (final r in rows) r.removeAt(index)];
+  }
+
+  @override
+  Map<String, dynamic> toJson() => {
+    ...extra,
+    'type': type,
+    if (header) 'header': true,
+    'rows': [for (final r in rows) List.of(r)],
   };
 }
 

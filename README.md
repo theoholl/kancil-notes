@@ -14,6 +14,7 @@ JSON file on your device.
   <img src="docs/screenshots/formatting.png" width="200" alt="Bold and italic text, with the formatting bar">
   <img src="docs/screenshots/link.png" width="200" alt="The cursor in a link, with its address and a remove button in the bar">
   <img src="docs/screenshots/image-block.png" width="200" alt="An image block with three thumbnails and +2, being edited">
+  <img src="docs/screenshots/table.png" width="200" alt="A table being edited, with the table bar above the keyboard">
   <img src="docs/screenshots/image-viewer.png" width="200" alt="The third of five pictures shown full screen">
 </p>
 
@@ -47,14 +48,20 @@ JSON file on your device.
   deleting the only picture deletes the block. "Add pictures" is also in the
   title bar while you edit an image block. Pictures
   are scaled down to at most 2048 pixels on their longest side
+- Table blocks: a grid of plain text cells, edited in place. The first row
+  can be a header. Columns are as wide as their text, between 80 and 200
+  pixels, and longer text wraps; a table wider than the screen scrolls
+  sideways, with a fade at the edge that has more. While you edit a cell, a
+  bar above the keyboard adds or deletes a row or column (with undo) and
+  turns the header on or off. The keyboard's Next key moves to the next
+  cell, and on the last cell adds a row
 - Adding, deleting (with undo) and reordering blocks. Press and hold a
   block's slim handle on the left to drag it. While you edit a block, the
-  title bar shows add (a text, checklist or image block below), move up, move
-  down, delete and done for that block. New blocks get the cursor right away
+  title bar shows add (a text, checklist, image or table block below), move
+  up, move down, delete and done for that block. New blocks get the cursor right away
 - Automatic saving, one JSON file per note
 
-Next on the plan: bullet points,
-galleries, tables, search and tags.
+Next on the plan: bullet points, search and tags.
 
 ## App icon
 
@@ -83,7 +90,11 @@ Each note is a file named `<id>.json`:
       "images": [
         { "file": "images/20261220-151000-mf2k3a.jpg",
           "width": 1536, "height": 2048 }
-      ]}
+      ]},
+    { "type": "table", "header": true, "rows": [
+      ["Item", "Qty"],
+      ["Milk", "1 l"]
+    ]}
   ]
 }
 ```
@@ -99,6 +110,9 @@ with `file`, a path relative to the notes folder; the picture itself is not
 inside the note. `width` and `height` are the picture's size in pixels, so
 its space can be kept while it loads. When you go back to the notes list, pictures that no note mentions any
 more (after deleting an image block or a note) are removed.
+
+A table lists its cells row by row in `rows`; every row has the same number
+of cells. `header` is left out when the first row is not a header.
 
 Block types and fields that this version does not understand are kept as
 they are when a note is saved, so files written by a newer Kancil are not
@@ -138,7 +152,8 @@ lib/
   screens/                   notes list and note screen
   widgets/                   block tile, text block editor, its styled
                              text controller, the formatting bar, and
-                             the image block with its full-screen viewer
+                             the image block with its full-screen viewer,
+                             and the table editor with its bar
 test/                        model, file storage and app tests
 ```
 

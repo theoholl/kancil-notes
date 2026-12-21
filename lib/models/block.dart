@@ -56,21 +56,29 @@ sealed class Block {
           extra: _extra(json, const {'type', 'items'}),
         );
       case ImageBlock.typeName:
-        final file = json['file'];
-        // Without a file there is nothing to show; keep it as unknown so
-        // saving does not change it.
-        if (file is! String || file.isEmpty) {
-          return UnknownBlock(Map<String, dynamic>.of(json));
+        final rawImages = json['images'];
+        final images = <ImageItem>[
+          if (rawImages is List)
+            for (final item in rawImages)
+              if (item is Map && item['file'] is String)
+                ImageItem.fromJson(Map<String, dynamic>.from(item)),
+        ];
+        // Early builds wrote one picture straight into the block.
+        final single = json['file'];
+        if (rawImages == null && single is String && single.isNotEmpty) {
+          images.add(ImageItem.fromJson(json));
         }
+        // Without a picture there is nothing to show; keep it as unknown so
+        // saving does not change it.
+        if (images.isEmpty) return UnknownBlock(Map<String, dynamic>.of(json));
         return ImageBlock(
-          file: file,
+          images: images,
           caption: json['caption'] as String? ?? '',
-          width: (json['width'] as num?)?.toInt(),
-          height: (json['height'] as num?)?.toInt(),
           extra: _extra(json, const {
             'type',
-            'file',
+            'images',
             'caption',
+            'file',
             'width',
             'height',
           }),
@@ -205,24 +213,34 @@ class ChecklistBlock extends Block {
   };
 }
 
-/// A picture with an optional caption.
+/// One picture of an image block.
 ///
 /// The picture itself is not inside the note file. [file] names it in the
-/// note store, for example `images/20261221-mf2k3a.jpg` next to the notes.
-class ImageBlock extends Block {
-  ImageBlock({
-    super.id,
+/// note store, for example `images/20261221-183005-mf2k3a.jpg` next to the
+/// notes.
+class ImageItem {
+  ImageItem({
     required this.file,
-    this.caption = '',
     this.width,
     this.height,
     Map<String, dynamic>? extra,
   }) : extra = extra ?? <String, dynamic>{};
 
-  static const typeName = 'image';
+  factory ImageItem.fromJson(Map<String, dynamic> json) => ImageItem(
+    file: json['file'] as String,
+    width: (json['width'] as num?)?.toInt(),
+    height: (json['height'] as num?)?.toInt(),
+    extra: Block._extra(json, const {
+      'file',
+      'width',
+      'height',
+      // Block fields, when read from the early single-picture form.
+      'type',
+      'caption',
+    }),
+  );
 
   final String file;
-  String caption;
 
   /// The picture's size in pixels, when known, so its space can be kept
   /// while it loads.
@@ -235,17 +253,51 @@ class ImageBlock extends Block {
       ? width! / height!
       : null;
 
+  Map<String, dynamic> toJson() => {
+    ...extra,
+    'file': file,
+    'width': ?width,
+    'height': ?height,
+  };
+}
+
+/// One or more pictures with an optional caption.
+///
+/// An image block always has at least one picture.
+class ImageBlock extends Block {
+  ImageBlock({
+    super.id,
+    required List<ImageItem> images,
+    this.caption = '',
+    Map<String, dynamic>? extra,
+  }) : assert(images.isNotEmpty),
+       images = List.of(images),
+       extra = extra ?? <String, dynamic>{};
+
+  static const typeName = 'image';
+
+  final List<ImageItem> images;
+  String caption;
+
+  final Map<String, dynamic> extra;
+
   @override
   String get type => typeName;
+
+  /// Removes picture [index] unless it is the only one. Returns whether it
+  /// did.
+  bool removeImage(int index) {
+    if (images.length <= 1) return false;
+    images.removeAt(index);
+    return true;
+  }
 
   @override
   Map<String, dynamic> toJson() => {
     ...extra,
     'type': type,
-    'file': file,
+    'images': [for (final i in images) i.toJson()],
     if (caption.isNotEmpty) 'caption': caption,
-    'width': ?width,
-    'height': ?height,
   };
 }
 

@@ -17,8 +17,25 @@ final Uint8List tinyPng = base64Decode(
   '29HhxPpgAAAABJRU5ErkJggg==',
 );
 
-Future<PickedImage?> fakePicker(ImageOrigin origin) async =>
+PickedImage get tinyPicked =>
     PickedImage(bytes: tinyPng, extension: 'png', width: 4, height: 3);
+
+/// Picks one picture from the camera, or [galleryCount] from the gallery.
+ImagePickerCallback fakePicker({int galleryCount = 1}) =>
+    (origin) async => origin == ImageOrigin.camera
+    ? [tinyPicked]
+    : List.generate(galleryCount, (_) => tinyPicked);
+
+ImageItem item(String file) => ImageItem(file: file, width: 4, height: 3);
+
+/// An image block with [count] pictures saved in [store].
+Future<ImageBlock> blockWithPictures(MemoryNoteStore store, int count) async =>
+    ImageBlock(
+      images: [
+        for (var i = 0; i < count; i++)
+          item(await store.saveImage(tinyPng, extension: 'png')),
+      ],
+    );
 
 Future<void> waitForSave(WidgetTester tester) async {
   await tester.pump(NoteScreen.saveDelay + const Duration(milliseconds: 50));
@@ -32,15 +49,16 @@ List<Map<String, dynamic>> savedBlocks(MemoryNoteStore store, String id) => [
 
 void main() {
   group('ImageBlock JSON', () {
-    test('round-trips file, caption and size', () {
+    test('round-trips pictures, caption and sizes', () {
       final note = Note(
         id: 'n',
         blocks: [
           ImageBlock(
-            file: 'images/a.jpg',
+            images: [
+              ImageItem(file: 'images/a.jpg', width: 800, height: 600),
+              ImageItem(file: 'images/b.jpg'),
+            ],
             caption: 'Whiteboard',
-            width: 800,
-            height: 600,
           ),
         ],
       );
@@ -48,32 +66,71 @@ void main() {
       expect(json['blocks'], [
         {
           'type': 'image',
-          'file': 'images/a.jpg',
+          'images': [
+            {'file': 'images/a.jpg', 'width': 800, 'height': 600},
+            {'file': 'images/b.jpg'},
+          ],
           'caption': 'Whiteboard',
-          'width': 800,
-          'height': 600,
         },
       ]);
       final copy = decodeNote('n', encodeNote(note))!.blocks.single;
       expect(copy, isA<ImageBlock>());
       copy as ImageBlock;
-      expect(copy.file, 'images/a.jpg');
+      expect(copy.images.map((i) => i.file), ['images/a.jpg', 'images/b.jpg']);
       expect(copy.caption, 'Whiteboard');
-      expect(copy.aspectRatio, closeTo(4 / 3, 1e-9));
+      expect(copy.images.first.aspectRatio, closeTo(4 / 3, 1e-9));
+      expect(copy.images.last.aspectRatio, isNull);
+    });
+
+    test('reads the early form with one picture in the block', () {
+      final block =
+          decodeNote('n', '''
+      { "blocks": [ { "type": "image", "file": "images/a.jpg",
+        "caption": "Old", "width": 4, "height": 3 } ] }''')!.blocks.single
+              as ImageBlock;
+      expect(block.images.single.file, 'images/a.jpg');
+      expect(block.images.single.width, 4);
+      expect(block.caption, 'Old');
+      expect(block.toJson(), {
+        'type': 'image',
+        'images': [
+          {'file': 'images/a.jpg', 'width': 4, 'height': 3},
+        ],
+        'caption': 'Old',
+      });
+    });
+
+    test('the last picture cannot be removed', () {
+      final block = ImageBlock(
+        images: [item('images/a.jpg'), item('images/b.jpg')],
+      );
+      expect(block.removeImage(0), isTrue);
+      expect(block.removeImage(0), isFalse);
+      expect(block.images.single.file, 'images/b.jpg');
     });
 
     test('keeps fields it does not know, and an image without a file', () {
       final note = decodeNote('n', '''
       { "blocks": [
-        { "type": "image", "file": "images/b.png", "alt": "x" },
-        { "type": "image" }
+        { "type": "image", "alt": "x",
+          "images": [ { "file": "images/b.png", "rotate": 90 } ] },
+        { "type": "image" },
+        { "type": "image", "images": [] }
       ] }''')!;
       expect(note.blocks[0], isA<ImageBlock>());
       expect(note.blocks[1], isA<UnknownBlock>());
+      expect(note.blocks[2], isA<UnknownBlock>());
       final again = jsonDecode(encodeNote(note)) as Map<String, dynamic>;
       expect(again['blocks'], [
-        {'alt': 'x', 'type': 'image', 'file': 'images/b.png'},
+        {
+          'alt': 'x',
+          'type': 'image',
+          'images': [
+            {'rotate': 90, 'file': 'images/b.png'},
+          ],
+        },
         {'type': 'image'},
+        {'type': 'image', 'images': []},
       ]);
     });
 
@@ -82,11 +139,16 @@ void main() {
       final note = Note(
         id: 'n',
         title: 'Trip',
-        blocks: [ImageBlock(file: 'images/a.jpg', caption: 'Bromo at dawn')],
+        blocks: [
+          ImageBlock(
+            images: [item('images/a.jpg'), item('images/b.jpg')],
+            caption: 'Bromo at dawn',
+          ),
+        ],
       );
       expect(note.isBlank, isFalse);
       expect(note.preview, 'Bromo at dawn');
-      expect(note.imageFiles, ['images/a.jpg']);
+      expect(note.imageFiles, ['images/a.jpg', 'images/b.jpg']);
     });
   });
 
@@ -105,7 +167,9 @@ void main() {
       await store.save(
         Note(
           id: 'n',
-          blocks: [ImageBlock(file: kept)],
+          blocks: [
+            ImageBlock(images: [item(kept)]),
+          ],
         ),
       );
       await store.removeUnusedImages();
@@ -127,7 +191,9 @@ void main() {
       await store.save(
         Note(
           id: 'n',
-          blocks: [ImageBlock(file: kept)],
+          blocks: [
+            ImageBlock(images: [item(kept)]),
+          ],
         ),
       );
       // A damaged note that still names a picture keeps it.
@@ -155,12 +221,24 @@ void main() {
       );
     });
 
-    Future<void> openNote(WidgetTester tester) async {
+    Future<void> openNote(
+      WidgetTester tester, {
+      ImagePickerCallback? picker,
+    }) async {
       await tester.pumpWidget(
         MaterialApp(
-          home: NoteScreen(store: store, note: note, pickImage: fakePicker),
+          home: NoteScreen(
+            store: store,
+            note: note,
+            pickImage: picker ?? fakePicker(),
+          ),
         ),
       );
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> pickFrom(WidgetTester tester, String key) async {
+      await tester.tap(find.byKey(Key(key)));
       await tester.pumpAndSettle();
     }
 
@@ -169,18 +247,52 @@ void main() {
       await tester.tap(find.byKey(const Key('add-image-block')));
       await tester.pumpAndSettle();
       expect(find.text('Take a photo'), findsOneWidget);
-      await tester.tap(find.byKey(const Key('image-from-gallery')));
-      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
-      await tester.pumpAndSettle();
+      await pickFrom(tester, 'image-from-camera');
 
       expect(find.byType(ImageBlockView), findsOneWidget);
       expect(store.images, hasLength(1));
       await waitForSave(tester);
       final blocks = savedBlocks(store, 'n1');
       expect(blocks.map((b) => b['type']), ['text', 'image']);
-      expect(blocks[1]['file'], store.images.keys.single);
-      expect(blocks[1]['width'], 4);
-      expect(blocks[1]['height'], 3);
+      expect(blocks[1]['images'], [
+        {'file': store.images.keys.single, 'width': 4, 'height': 3},
+      ]);
+    });
+
+    testWidgets('several pictures from the gallery make one block', (
+      tester,
+    ) async {
+      await openNote(tester, picker: fakePicker(galleryCount: 5));
+      await tester.tap(find.byKey(const Key('add-image-block')));
+      await tester.pumpAndSettle();
+      await pickFrom(tester, 'image-from-gallery');
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(ImageBlockView), findsOneWidget);
+      // Three thumbnails, the last one saying how many more there are.
+      expect(find.byKey(const Key('image-block-picture-2')), findsOneWidget);
+      expect(find.byKey(const Key('image-block-picture-3')), findsNothing);
+      expect(find.text('+2'), findsOneWidget);
+      await waitForSave(tester);
+      expect(savedBlocks(store, 'n1')[1]['images'], hasLength(5));
+    });
+
+    testWidgets('two or three pictures show without a count', (tester) async {
+      note.blocks.add(await blockWithPictures(store, 3));
+      await openNote(tester);
+      expect(find.byKey(const Key('image-block-picture-2')), findsOneWidget);
+      expect(find.byKey(const Key('more-pictures')), findsNothing);
+      // Square thumbnails side by side.
+      final first = tester.getRect(
+        find.byKey(const Key('image-block-picture-0')),
+      );
+      final third = tester.getRect(
+        find.byKey(const Key('image-block-picture-2')),
+      );
+      expect(first.width, closeTo(first.height, 0.01));
+      expect(third.top, first.top);
+      expect(third.left, greaterThan(first.right));
     });
 
     testWidgets('adds a picture below the edited block from the menu', (
@@ -194,8 +306,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(PopupMenuItem<BlockKind>, 'Image'));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('image-from-camera')));
-      await tester.pumpAndSettle();
+      await pickFrom(tester, 'image-from-camera');
       await waitForSave(tester);
       expect(savedBlocks(store, 'n1').map((b) => b['type']), [
         'text',
@@ -205,20 +316,10 @@ void main() {
     });
 
     testWidgets('cancelling the picker adds nothing', (tester) async {
-      await tester.pumpWidget(
-        MaterialApp(
-          home: NoteScreen(
-            store: store,
-            note: note,
-            pickImage: (_) async => null,
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
+      await openNote(tester, picker: (_) async => const []);
       await tester.tap(find.byKey(const Key('add-image-block')));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('image-from-gallery')));
-      await tester.pumpAndSettle();
+      await pickFrom(tester, 'image-from-gallery');
       expect(find.byType(ImageBlockView), findsNothing);
       expect(store.images, isEmpty);
     });
@@ -226,9 +327,9 @@ void main() {
     testWidgets('the caption is saved and makes the block editable', (
       tester,
     ) async {
-      final file = await store.saveImage(tinyPng, extension: 'png');
-      note.blocks.add(ImageBlock(file: file, width: 4, height: 3));
+      note.blocks.add(await blockWithPictures(store, 1));
       await openNote(tester);
+      expect(find.byKey(const Key('add-pictures')), findsNothing);
       await tester.tap(find.byKey(const Key('image-caption')));
       await tester.pumpAndSettle();
       expect(find.byTooltip('Delete block'), findsOneWidget);
@@ -241,13 +342,33 @@ void main() {
       expect(find.byType(ImageBlockView), findsNothing);
     });
 
+    testWidgets('while editing, more pictures can be added to the block', (
+      tester,
+    ) async {
+      note.blocks.add(await blockWithPictures(store, 1));
+      await openNote(tester, picker: fakePicker(galleryCount: 2));
+      await tester.tap(find.byKey(const Key('image-caption')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('add-pictures')));
+      await tester.pumpAndSettle();
+      await pickFrom(tester, 'image-from-gallery');
+      expect(find.byKey(const Key('image-block-picture-2')), findsOneWidget);
+      await waitForSave(tester);
+      expect(savedBlocks(store, 'n1')[1]['images'], hasLength(3));
+      expect(note.blocks, hasLength(2));
+    });
+
     testWidgets('tapping the picture opens it full screen', (tester) async {
-      final file = await store.saveImage(tinyPng, extension: 'png');
-      note.blocks.add(ImageBlock(file: file, caption: 'Sunset'));
+      final block = await blockWithPictures(store, 1);
+      block.caption = 'Sunset';
+      note.blocks.add(block);
       await openNote(tester);
-      await tester.tap(find.byKey(const Key('image-block-picture')));
+      await tester.tap(find.byKey(const Key('image-block-picture-0')));
       await tester.pumpAndSettle();
       expect(find.byType(ImageViewer), findsOneWidget);
+      // One picture: no counter and no remove button.
+      expect(find.byKey(const Key('image-counter')), findsNothing);
+      expect(find.byKey(const Key('remove-picture')), findsNothing);
       final viewer = find.byType(InteractiveViewer);
       expect(viewer, findsOneWidget);
       double scale() => tester
@@ -271,8 +392,83 @@ void main() {
       expect(find.byType(ImageViewer), findsNothing);
     });
 
+    testWidgets('the +N thumbnail opens the viewer there; swipe through all', (
+      tester,
+    ) async {
+      note.blocks.add(await blockWithPictures(store, 5));
+      await openNote(tester);
+      await tester.tap(find.byKey(const Key('image-block-picture-2')));
+      await tester.pumpAndSettle();
+      expect(find.text('3 / 5'), findsOneWidget);
+      await tester.fling(
+        find.byKey(const Key('image-pages')),
+        const Offset(-400, 0),
+        1000,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('4 / 5'), findsOneWidget);
+    });
+
+    testWidgets('removes one picture in the viewer, with undo', (tester) async {
+      final block = await blockWithPictures(store, 3);
+      final second = block.images[1].file;
+      note.blocks.add(block);
+      await openNote(tester);
+      await tester.tap(find.byKey(const Key('image-block-picture-1')));
+      await tester.pumpAndSettle();
+      expect(find.text('2 / 3'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('remove-picture')));
+      await tester.pumpAndSettle();
+      expect(find.text('2 / 2'), findsOneWidget);
+      expect(block.images.map((i) => i.file), isNot(contains(second)));
+
+      await tester.tap(find.text('Undo').last);
+      await tester.pumpAndSettle();
+      expect(find.text('2 / 3'), findsOneWidget);
+      expect(block.images[1].file, second);
+
+      // Down to the last picture, which can't be removed here.
+      await tester.tap(find.byKey(const Key('remove-picture')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('remove-picture')));
+      await tester.pumpAndSettle();
+      expect(block.images, hasLength(1));
+      expect(find.byKey(const Key('remove-picture')), findsNothing);
+
+      await tester.tap(find.byKey(const Key('close-image-viewer')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('image-block-picture-1')), findsNothing);
+      await waitForSave(tester);
+      expect(savedBlocks(store, 'n1')[1]['images'], hasLength(1));
+    });
+
+    testWidgets('closing the viewer does not start editing the caption', (
+      tester,
+    ) async {
+      note.blocks.add(await blockWithPictures(store, 2));
+      await openNote(tester);
+      // Edit the caption, then finish editing.
+      await tester.tap(find.byKey(const Key('image-caption')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Done'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('image-block-picture-0')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('close-image-viewer')));
+      await tester.pumpAndSettle();
+      expect(
+        FocusManager.instance.primaryFocus?.context
+            ?.findAncestorWidgetOfExactType<EditableText>(),
+        isNull,
+      );
+      expect(find.byTooltip('Delete block'), findsNothing);
+      expect(find.byKey(const Key('add-pictures')), findsNothing);
+    });
+
     testWidgets('a missing picture says so', (tester) async {
-      note.blocks.add(ImageBlock(file: 'images/gone.jpg'));
+      note.blocks.add(ImageBlock(images: [ImageItem(file: 'images/gone.jpg')]));
       await openNote(tester);
       expect(find.text('This picture is missing'), findsOneWidget);
     });

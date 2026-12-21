@@ -26,24 +26,38 @@ class PickedImage {
 /// Where to take a new picture from.
 enum ImageOrigin { camera, gallery }
 
-/// Asks the user for a picture. Returns null if they cancel.
-typedef ImagePickerCallback = Future<PickedImage?> Function(ImageOrigin origin);
+/// Asks the user for pictures. Returns an empty list if they cancel.
+typedef ImagePickerCallback = Future<List<PickedImage>> Function(
+  ImageOrigin origin,
+);
 
 /// Pictures are made no larger than this on their longest side, which is
 /// plenty for a phone screen and keeps notes small.
 const maxImageSide = 2048.0;
 
-/// Picks a picture with the system's camera or photo picker.
-Future<PickedImage?> pickImageWithSystem(ImageOrigin origin) async {
-  final file = await ImagePicker().pickImage(
-    source: origin == ImageOrigin.camera
-        ? ImageSource.camera
-        : ImageSource.gallery,
-    maxWidth: maxImageSide,
-    maxHeight: maxImageSide,
-    imageQuality: 85,
-  );
-  if (file == null) return null;
+/// Takes one photo with the camera, or picks any number of pictures with
+/// the system's photo picker.
+Future<List<PickedImage>> pickImagesWithSystem(ImageOrigin origin) async {
+  final picker = ImagePicker();
+  final files = switch (origin) {
+    ImageOrigin.camera => [
+      ?await picker.pickImage(
+        source: ImageSource.camera,
+        maxWidth: maxImageSide,
+        maxHeight: maxImageSide,
+        imageQuality: 85,
+      ),
+    ],
+    ImageOrigin.gallery => await picker.pickMultiImage(
+      maxWidth: maxImageSide,
+      maxHeight: maxImageSide,
+      imageQuality: 85,
+    ),
+  };
+  return [for (final file in files) await _readPicked(file)];
+}
+
+Future<PickedImage> _readPicked(XFile file) async {
   final bytes = await file.readAsBytes();
   final name = file.name.toLowerCase();
   final dot = name.lastIndexOf('.');
@@ -85,6 +99,7 @@ Future<ImageOrigin?> showImageOriginSheet(BuildContext context) =>
               key: const Key('image-from-gallery'),
               leading: const Icon(Icons.photo_library_outlined),
               title: const Text('Choose from gallery'),
+              subtitle: const Text('Pick one or several'),
               onTap: () => Navigator.pop(context, ImageOrigin.gallery),
             ),
             const SizedBox(height: 8),
@@ -93,26 +108,61 @@ Future<ImageOrigin?> showImageOriginSheet(BuildContext context) =>
       ),
     );
 
-/// Shows an image block: the picture, and a caption field under it.
+/// Whether [focus] belongs to a text field.
+bool _isEditingText(FocusNode? focus) =>
+    focus?.context?.findAncestorWidgetOfExactType<EditableText>() != null;
+
+/// Remembers each picture's bytes once they are read, so thumbnails and
+/// the full-screen viewer don't read the same file twice.
+class _ImageCache {
+  _ImageCache(this._load);
+
+  final ImageLoader _load;
+  final Map<String, Future<Uint8List?>> _futures = {};
+
+  Future<Uint8List?> call(String file) =>
+      _futures.putIfAbsent(file, () => _load(file));
+}
+
+/// Shows an image block: its pictures, and a caption field under them.
 ///
-/// Tap the picture to see it full screen, where it can be zoomed. Tapping
-/// the caption makes the block the one being edited, so that it can be
-/// moved or deleted from the title bar.
+/// One picture is shown at the note's width. Two or three are a row of
+/// square thumbnails; with more, the third thumbnail is dimmed and says how
+/// many more there are. Tap a picture to see it full screen, where one can
+/// swipe through them all and zoom.
+///
+/// Tapping the caption makes the block the one being edited, so that it
+/// can be moved or deleted from the title bar. While it is, a button under
+/// it adds more pictures.
 class ImageBlockView extends StatefulWidget {
   const ImageBlockView({
     super.key,
     required this.block,
     required this.loadImage,
     required this.onChanged,
+    this.active = false,
+    this.onAddImages,
   });
 
   final ImageBlock block;
   final ImageLoader loadImage;
   final VoidCallback onChanged;
 
-  /// Pictures are no taller than this in the note, so one tall photo does
-  /// not fill the whole screen.
+  /// Whether the block is being edited, which shows the add button.
+  final bool active;
+
+  /// Asks for more pictures for this block.
+  final VoidCallback? onAddImages;
+
+  /// A single picture is no taller than this in the note, so one tall photo
+  /// does not fill the whole screen.
   static const maxHeight = 420.0;
+
+  /// How many thumbnails fit in the row.
+  static const maxThumbnails = 3;
+
+  /// Space between thumbnails.
+  static const gap = 4.0;
 
   @override
   State<ImageBlockView> createState() => _ImageBlockViewState();
@@ -122,13 +172,13 @@ class _ImageBlockViewState extends State<ImageBlockView> {
   late final TextEditingController _caption = TextEditingController(
     text: widget.block.caption,
   );
-  late Future<Uint8List?> _bytes = widget.loadImage(widget.block.file);
+  late _ImageCache _cache = _ImageCache(widget.loadImage);
 
   @override
   void didUpdateWidget(ImageBlockView oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.block.file != widget.block.file) {
-      _bytes = widget.loadImage(widget.block.file);
+    if (oldWidget.loadImage != widget.loadImage) {
+      _cache = _ImageCache(widget.loadImage);
     }
   }
 
@@ -138,78 +188,53 @@ class _ImageBlockViewState extends State<ImageBlockView> {
     super.dispose();
   }
 
-  void _openViewer(Uint8List bytes) {
-    Navigator.of(context).push(
+  String _heroTag(ImageItem item) => '${widget.block.id}/${item.file}';
+
+  Future<void> _openViewer(int index) async {
+    // Closing a route gives focus back to the last field that had it, even
+    // after editing was done; that would open the keyboard. Only let that
+    // happen if a field was being edited when the viewer opened.
+    final wasEditing = _isEditingText(FocusManager.instance.primaryFocus);
+    await Navigator.of(context).push(
       PageRouteBuilder<void>(
         opaque: false,
         barrierColor: Colors.black,
         pageBuilder: (context, animation, _) => FadeTransition(
           opacity: animation,
           child: ImageViewer(
-            bytes: bytes,
-            heroTag: widget.block.id,
-            caption: widget.block.caption,
+            block: widget.block,
+            initialIndex: index,
+            loadImage: _cache.call,
+            heroTag: _heroTag,
+            onChanged: widget.onChanged,
           ),
         ),
       ),
     );
+    if (!mounted) return;
+    if (!wasEditing) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final focus = FocusManager.instance.primaryFocus;
+        if (_isEditingText(focus)) focus!.unfocus();
+      });
+    }
+    // A picture may have been removed there.
+    setState(() {});
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final images = widget.block.images;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Lines the picture up with the text of text blocks.
+        // Lines the pictures up with the text of text blocks.
         const SizedBox(height: 8),
-        FutureBuilder<Uint8List?>(
-          future: _bytes,
-          builder: (context, snapshot) {
-            final bytes = snapshot.data;
-            if (snapshot.connectionState != ConnectionState.done) {
-              return _placeholder(theme, null);
-            }
-            if (bytes == null) {
-              return _placeholder(theme, 'This picture is missing');
-            }
-            return Align(
-              alignment: Alignment.centerLeft,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(
-                  maxHeight: ImageBlockView.maxHeight,
-                ),
-                child: Semantics(
-                  image: true,
-                  button: true,
-                  label: widget.block.caption.isEmpty
-                      ? 'Picture'
-                      : widget.block.caption,
-                  hint: 'Tap to view full screen',
-                  child: GestureDetector(
-                    key: const Key('image-block-picture'),
-                    onTap: () => _openViewer(bytes),
-                    child: Hero(
-                      tag: widget.block.id,
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(12),
-                        child: Image.memory(
-                          bytes,
-                          fit: BoxFit.contain,
-                          gaplessPlayback: true,
-                          errorBuilder: (context, _, _) => _placeholder(
-                            theme,
-                            'This picture can’t be shown',
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            );
-          },
-        ),
+        if (images.length == 1)
+          _single(theme, images.single)
+        else
+          _row(theme, images),
         TextField(
           key: const Key('image-caption'),
           controller: _caption,
@@ -229,12 +254,189 @@ class _ImageBlockViewState extends State<ImageBlockView> {
             widget.onChanged();
           },
         ),
+        if (widget.active && widget.onAddImages != null)
+          Align(
+            alignment: Alignment.centerLeft,
+            // Pressing it must not end editing first.
+            child: TextFieldTapRegion(
+              child: TextButton.icon(
+                key: const Key('add-pictures'),
+                onPressed: widget.onAddImages,
+                icon: const Icon(Icons.add_photo_alternate_outlined),
+                label: const Text('Add pictures'),
+              ),
+            ),
+          ),
       ],
     );
   }
 
-  Widget _placeholder(ThemeData theme, String? message) {
-    final ratio = widget.block.aspectRatio ?? 4 / 3;
+  Widget _single(ThemeData theme, ImageItem item) {
+    return FutureBuilder<Uint8List?>(
+      future: _cache(item.file),
+      builder: (context, snapshot) {
+        final bytes = snapshot.data;
+        if (snapshot.connectionState != ConnectionState.done) {
+          return _placeholder(theme, item, null);
+        }
+        if (bytes == null) {
+          return _placeholder(theme, item, 'This picture is missing');
+        }
+        return Align(
+          alignment: Alignment.centerLeft,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              maxHeight: ImageBlockView.maxHeight,
+            ),
+            child: _tappable(
+              index: 0,
+              child: Hero(
+                tag: _heroTag(item),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: Image.memory(
+                    bytes,
+                    fit: BoxFit.contain,
+                    gaplessPlayback: true,
+                    errorBuilder: (context, _, _) => _placeholder(
+                      theme,
+                      item,
+                      'This picture can’t be shown',
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _row(ThemeData theme, List<ImageItem> images) {
+    final shown = images.length.clamp(0, ImageBlockView.maxThumbnails);
+    final more = images.length - shown;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final side =
+            (constraints.maxWidth -
+                ImageBlockView.gap * (ImageBlockView.maxThumbnails - 1)) /
+            ImageBlockView.maxThumbnails;
+        final pixels = (side * MediaQuery.devicePixelRatioOf(context)).round();
+        return Row(
+          children: [
+            for (var i = 0; i < shown; i++) ...[
+              if (i > 0) const SizedBox(width: ImageBlockView.gap),
+              SizedBox.square(
+                dimension: side,
+                child: _thumbnail(
+                  theme,
+                  images[i],
+                  index: i,
+                  cacheSize: pixels,
+                  more: i == shown - 1 ? more : 0,
+                ),
+              ),
+            ],
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _thumbnail(
+    ThemeData theme,
+    ImageItem item, {
+    required int index,
+    required int cacheSize,
+    required int more,
+  }) {
+    final radius = BorderRadius.circular(8);
+    Widget empty([IconData? icon]) => DecoratedBox(
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerHighest,
+        borderRadius: radius,
+      ),
+      child: icon == null
+          ? null
+          : Icon(icon, color: theme.colorScheme.onSurfaceVariant),
+    );
+    final picture = FutureBuilder<Uint8List?>(
+      future: _cache(item.file),
+      builder: (context, snapshot) {
+        final bytes = snapshot.data;
+        if (snapshot.connectionState != ConnectionState.done) return empty();
+        if (bytes == null) return empty(Icons.broken_image_outlined);
+        return Hero(
+          tag: _heroTag(item),
+          child: ClipRRect(
+            borderRadius: radius,
+            child: Image.memory(
+              bytes,
+              fit: BoxFit.cover,
+              // Decode at thumbnail size, not the full picture. Only one
+              // side is given, so the picture keeps its shape.
+              cacheWidth: (item.aspectRatio ?? 1) <= 1 ? cacheSize : null,
+              cacheHeight: (item.aspectRatio ?? 1) > 1 ? cacheSize : null,
+              gaplessPlayback: true,
+              errorBuilder: (context, _, _) =>
+                  empty(Icons.broken_image_outlined),
+            ),
+          ),
+        );
+      },
+    );
+    return _tappable(
+      index: index,
+      more: more,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          picture,
+          if (more > 0)
+            DecoratedBox(
+              key: const Key('more-pictures'),
+              decoration: BoxDecoration(
+                color: Colors.black.withValues(alpha: 0.5),
+                borderRadius: radius,
+              ),
+              child: Center(
+                child: Text(
+                  '+$more',
+                  style: theme.textTheme.headlineMedium?.copyWith(
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _tappable({required int index, int more = 0, required Widget child}) {
+    final count = widget.block.images.length;
+    final caption = widget.block.caption.trim();
+    final label = [
+      if (count > 1) 'Picture ${index + 1} of $count' else 'Picture',
+      if (more > 0) '$more more',
+      if (caption.isNotEmpty) caption,
+    ].join(', ');
+    return Semantics(
+      image: true,
+      button: true,
+      label: label,
+      hint: 'Tap to view full screen',
+      child: GestureDetector(
+        key: Key('image-block-picture-$index'),
+        onTap: () => _openViewer(index),
+        child: child,
+      ),
+    );
+  }
+
+  Widget _placeholder(ThemeData theme, ImageItem item, String? message) {
+    final ratio = item.aspectRatio ?? 4 / 3;
     return LayoutBuilder(
       builder: (context, constraints) {
         var width = constraints.maxWidth;
@@ -279,27 +481,214 @@ class _ImageBlockViewState extends State<ImageBlockView> {
   }
 }
 
-/// A picture on a black screen, which can be pinched to zoom and dragged.
-/// Double tap zooms in and back out.
+/// The pictures of an image block on a black screen. Swipe to go from one
+/// to the next; pinch or double tap to zoom. With more than one picture, a
+/// button removes the one shown (with undo).
 class ImageViewer extends StatefulWidget {
   const ImageViewer({
     super.key,
-    required this.bytes,
+    required this.block,
+    required this.loadImage,
     required this.heroTag,
-    this.caption = '',
+    required this.onChanged,
+    this.initialIndex = 0,
   });
 
-  final Uint8List bytes;
-  final Object heroTag;
-  final String caption;
+  final ImageBlock block;
+  final ImageLoader loadImage;
+  final Object Function(ImageItem item) heroTag;
+  final VoidCallback onChanged;
+  final int initialIndex;
 
   @override
   State<ImageViewer> createState() => _ImageViewerState();
 }
 
 class _ImageViewerState extends State<ImageViewer> {
+  late int _index = widget.initialIndex.clamp(0, _images.length - 1);
+  late final PageController _pages = PageController(initialPage: _index);
+
+  /// True while the shown picture is zoomed in, when dragging pans it
+  /// instead of turning the page.
+  bool _zoomed = false;
+
+  List<ImageItem> get _images => widget.block.images;
+
+  @override
+  void dispose() {
+    _pages.dispose();
+    super.dispose();
+  }
+
+  void _remove() {
+    final index = _index;
+    final item = _images[index];
+    if (!widget.block.removeImage(index)) return;
+    widget.onChanged();
+    setState(() {
+      _index = index.clamp(0, _images.length - 1);
+      _zoomed = false;
+    });
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(
+      SnackBar(
+        content: const Text('Picture removed'),
+        persist: false,
+        duration: const Duration(seconds: 4),
+        action: SnackBarAction(
+          label: 'Undo',
+          onPressed: () {
+            widget.block.images.insert(
+              index.clamp(0, widget.block.images.length),
+              item,
+            );
+            widget.onChanged();
+            if (!mounted) return;
+            setState(() => _index = index);
+            _pages.jumpToPage(index);
+          },
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final caption = widget.block.caption.trim();
+    final count = _images.length;
+    return Scaffold(
+      backgroundColor: Colors.black,
+      // Fills the screen even when nothing but the top bar sets its size.
+      body: SizedBox.expand(
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: PageView.builder(
+                key: const Key('image-pages'),
+                controller: _pages,
+                itemCount: count,
+                physics: _zoomed
+                    ? const NeverScrollableScrollPhysics()
+                    : const PageScrollPhysics(),
+                onPageChanged: (i) => setState(() {
+                  _index = i;
+                  _zoomed = false;
+                }),
+                itemBuilder: (context, i) {
+                  final item = _images[i];
+                  return _ZoomablePicture(
+                    key: ValueKey(item.file),
+                    bytes: widget.loadImage(item.file),
+                    heroTag: widget.heroTag(item),
+                    onZoomChanged: (zoomed) {
+                      if (i == _index && zoomed != _zoomed) {
+                        setState(() => _zoomed = zoomed);
+                      }
+                    },
+                  );
+                },
+              ),
+            ),
+            SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.all(4),
+                child: Row(
+                  children: [
+                    IconButton(
+                      key: const Key('close-image-viewer'),
+                      tooltip: 'Close',
+                      color: Colors.white,
+                      icon: const Icon(Icons.close),
+                      onPressed: () => Navigator.of(context).pop(),
+                    ),
+                    Expanded(
+                      child: count > 1
+                          ? Text(
+                              '${_index + 1} / $count',
+                              key: const Key('image-counter'),
+                              textAlign: TextAlign.center,
+                              style: theme.textTheme.titleMedium?.copyWith(
+                                color: Colors.white,
+                              ),
+                            )
+                          : const SizedBox.shrink(),
+                    ),
+                    if (count > 1)
+                      IconButton(
+                        key: const Key('remove-picture'),
+                        tooltip: 'Remove this picture',
+                        color: Colors.white,
+                        icon: const Icon(Icons.delete_outline),
+                        onPressed: _remove,
+                      )
+                    else
+                      const SizedBox(width: 48),
+                  ],
+                ),
+              ),
+            ),
+            if (caption.isNotEmpty)
+              Align(
+                alignment: Alignment.bottomCenter,
+                child: IgnorePointer(
+                  child: Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.fromLTRB(20, 32, 20, 20),
+                    decoration: const BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [Colors.transparent, Colors.black87],
+                      ),
+                    ),
+                    child: SafeArea(
+                      top: false,
+                      child: Text(
+                        caption,
+                        style: theme.textTheme.bodyLarge?.copyWith(
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// One picture in the viewer, which can be pinched to zoom and dragged.
+/// Double tap zooms in and back out.
+class _ZoomablePicture extends StatefulWidget {
+  const _ZoomablePicture({
+    super.key,
+    required this.bytes,
+    required this.heroTag,
+    required this.onZoomChanged,
+  });
+
+  final Future<Uint8List?> bytes;
+  final Object heroTag;
+  final ValueChanged<bool> onZoomChanged;
+
+  @override
+  State<_ZoomablePicture> createState() => _ZoomablePictureState();
+}
+
+class _ZoomablePictureState extends State<_ZoomablePicture> {
   final TransformationController _transform = TransformationController();
   Offset _doubleTapAt = Offset.zero;
+
+  @override
+  void initState() {
+    super.initState();
+    _transform.addListener(_reportZoom);
+  }
 
   @override
   void dispose() {
@@ -307,8 +696,18 @@ class _ImageViewerState extends State<ImageViewer> {
     super.dispose();
   }
 
+  bool _wasZoomed = false;
+
+  void _reportZoom() {
+    final zoomed = _transform.value.getMaxScaleOnAxis() > 1.01;
+    if (zoomed != _wasZoomed) {
+      _wasZoomed = zoomed;
+      widget.onZoomChanged(zoomed);
+    }
+  }
+
   void _toggleZoom() {
-    if (_transform.value.getMaxScaleOnAxis() > 1.01) {
+    if (_wasZoomed) {
       _transform.value = Matrix4.identity();
     } else {
       const scale = 2.5;
@@ -321,68 +720,39 @@ class _ImageViewerState extends State<ImageViewer> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.black,
-      body: Stack(
-        children: [
-          Positioned.fill(
-            child: GestureDetector(
-              onDoubleTapDown: (d) => _doubleTapAt = d.localPosition,
-              onDoubleTap: _toggleZoom,
-              child: InteractiveViewer(
-                transformationController: _transform,
-                maxScale: 6,
-                child: Center(
-                  child: Hero(
-                    tag: widget.heroTag,
-                    child: Image.memory(widget.bytes, fit: BoxFit.contain),
+    return FutureBuilder<Uint8List?>(
+      future: widget.bytes,
+      builder: (context, snapshot) {
+        final bytes = snapshot.data;
+        if (bytes == null) {
+          return snapshot.connectionState == ConnectionState.done
+              ? const Center(
+                  child: Icon(
+                    Icons.broken_image_outlined,
+                    color: Colors.white54,
+                    size: 48,
                   ),
-                ),
+                )
+              : const SizedBox.expand();
+        }
+        return GestureDetector(
+          onDoubleTapDown: (d) => _doubleTapAt = d.localPosition,
+          onDoubleTap: _toggleZoom,
+          child: InteractiveViewer(
+            transformationController: _transform,
+            maxScale: 6,
+            // Panning only matters when zoomed; otherwise the drag turns
+            // the page.
+            panEnabled: _wasZoomed,
+            child: SizedBox.expand(
+              child: Hero(
+                tag: widget.heroTag,
+                child: Image.memory(bytes, fit: BoxFit.contain),
               ),
             ),
           ),
-          SafeArea(
-            child: Align(
-              alignment: Alignment.topLeft,
-              child: Padding(
-                padding: const EdgeInsets.all(4),
-                child: IconButton(
-                  key: const Key('close-image-viewer'),
-                  tooltip: 'Close',
-                  color: Colors.white,
-                  icon: const Icon(Icons.close),
-                  onPressed: () => Navigator.of(context).pop(),
-                ),
-              ),
-            ),
-          ),
-          if (widget.caption.trim().isNotEmpty)
-            Align(
-              alignment: Alignment.bottomCenter,
-              child: IgnorePointer(
-                child: Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.fromLTRB(20, 32, 20, 20),
-                  decoration: const BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [Colors.transparent, Colors.black87],
-                    ),
-                  ),
-                  child: SafeArea(
-                    top: false,
-                    child: Text(
-                      widget.caption.trim(),
-                      style: Theme.of(context).textTheme.bodyLarge
-                          ?.copyWith(color: Colors.white),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-        ],
-      ),
+        );
+      },
     );
   }
 }

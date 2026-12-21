@@ -85,7 +85,7 @@ class Note {
 
   /// The picture files that the note's image blocks point to.
   Iterable<String> get imageFiles =>
-      blocks.whereType<ImageBlock>().map((b) => b.file);
+      blocks.whereType<ImageBlock>().expand((b) => b.images.map((i) => i.file));
 
   /// Removes the block with [id]. Returns its old position, or -1.
   int removeBlock(String id) {

@@ -28,7 +28,7 @@ class NoteScreen extends StatefulWidget {
     required this.note,
     this.isNew = false,
     this.onClosed,
-    this.pickImage = pickImageWithSystem,
+    this.pickImage = pickImagesWithSystem,
   });
 
   final NoteStore store;
@@ -38,7 +38,7 @@ class NoteScreen extends StatefulWidget {
   /// Called once the last save has finished after the screen closes.
   final VoidCallback? onClosed;
 
-  /// Asks the user for a picture for a new image block. Tests replace it.
+  /// Asks the user for pictures for an image block. Tests replace it.
   final ImagePickerCallback pickImage;
 
   /// How long to wait after the last change before saving.
@@ -134,55 +134,79 @@ class _NoteScreenState extends State<NoteScreen> {
     _changed();
   }
 
-  /// Asks for a picture, then adds it as an image block at [index] (the
+  /// Asks where to take pictures from, gets them and saves them. Returns
+  /// the saved pictures, or an empty list if the user cancelled or nothing
+  /// could be saved.
+  Future<List<ImageItem>> _pickImages() async {
+    void tell(String message) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
+    }
+
+    _keepActiveBlock = true;
+    try {
+      final origin = await showImageOriginSheet(context);
+      if (origin == null || !mounted) return const [];
+      List<PickedImage> picked;
+      try {
+        picked = await widget.pickImage(origin);
+      } catch (_) {
+        tell('Couldn’t get those pictures');
+        return const [];
+      }
+      final saved = <ImageItem>[];
+      for (final p in picked) {
+        try {
+          final file = await widget.store.saveImage(
+            p.bytes,
+            extension: p.extension,
+          );
+          saved.add(ImageItem(file: file, width: p.width, height: p.height));
+        } catch (_) {
+          tell(
+            picked.length == 1
+                ? 'Couldn’t save that picture'
+                : 'Couldn’t save all of the pictures',
+          );
+          break;
+        }
+      }
+      return saved;
+    } finally {
+      _keepActiveBlock = false;
+    }
+  }
+
+  /// Asks for pictures, then adds them as an image block at [index] (the
   /// end by default).
   Future<void> _addImage({int? index}) async {
-    _keepActiveBlock = true;
-    final origin = await showImageOriginSheet(context);
-    if (origin == null || !mounted) {
-      _keepActiveBlock = false;
-      _followFocus();
-      return;
-    }
-    PickedImage? picked;
-    try {
-      picked = await widget.pickImage(origin);
-    } catch (_) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Couldn’t get that picture')),
-        );
-      }
-    }
-    _keepActiveBlock = false;
-    if (picked == null || !mounted) {
-      _followFocus();
-      return;
-    }
-    final String file;
-    try {
-      file = await widget.store.saveImage(
-        picked.bytes,
-        extension: picked.extension,
-      );
-    } catch (_) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Couldn’t save that picture')),
-        );
-      }
-      return;
-    }
+    final images = await _pickImages();
     if (!mounted) return;
+    if (images.isEmpty) {
+      _followFocus();
+      return;
+    }
     FocusScope.of(context).unfocus();
     setState(() {
       _note.blocks.insert(
         (index ?? _note.blocks.length).clamp(0, _note.blocks.length),
-        ImageBlock(file: file, width: picked!.width, height: picked.height),
+        ImageBlock(images: images),
       );
       _activeBlockId = null;
     });
     _changed();
+  }
+
+  /// Asks for pictures, then adds them to the end of [block].
+  Future<void> _addToImageBlock(ImageBlock block) async {
+    final images = await _pickImages();
+    if (!mounted) return;
+    if (images.isNotEmpty) {
+      setState(() => block.images.addAll(images));
+      _changed();
+    }
+    _followFocus();
   }
 
   void _deleteBlock(Block block) {
@@ -543,6 +567,9 @@ class _NoteScreenState extends State<NoteScreen> {
                 onChanged: _changed,
                 formatTarget: _formatTarget,
                 loadImage: widget.store.loadImage,
+                onAddImages: block is ImageBlock
+                    ? () => _addToImageBlock(block)
+                    : null,
                 onFocusChange: (focused) => _onBlockFocusChange(block, focused),
               );
             },

@@ -13,8 +13,8 @@ JSON file on your device.
   <img src="docs/screenshots/add-block.png" width="200" alt="Choosing a block type to add">
   <img src="docs/screenshots/formatting.png" width="200" alt="Bold and italic text, with the formatting bar">
   <img src="docs/screenshots/link.png" width="200" alt="The cursor in a link, with its address and a remove button in the bar">
-  <img src="docs/screenshots/image-block.png" width="200" alt="A note with a photo and its caption">
-  <img src="docs/screenshots/image-viewer.png" width="200" alt="A photo shown full screen">
+  <img src="docs/screenshots/image-block.png" width="200" alt="An image block with three thumbnails and +2, being edited">
+  <img src="docs/screenshots/image-viewer.png" width="200" alt="The third of five pictures shown full screen">
 </p>
 
 ## What works today
@@ -36,11 +36,15 @@ JSON file on your device.
 - Checklist blocks: Enter adds an item (splitting the text at the cursor),
   Backspace on an empty item removes it, ticked items are struck through,
   and pressing and holding a checkbox drags its item to a new place
-- Image blocks: take a photo or choose one from the gallery. It shows at
-  the full width of the note (tall pictures are capped in height) with an
-  optional caption under it. Tap the picture to see it full screen, then
-  pinch or double tap to zoom. Pictures are scaled down to at most 2048
-  pixels on their longest side
+- Image blocks: take a photo, or choose one or several pictures from the
+  gallery. One picture shows at the full width of the note (tall pictures
+  are capped in height). Two or three show as a row of square thumbnails;
+  with more, the third thumbnail is dimmed and shows how many more there
+  are (+2). Each block has an optional caption. Tap a picture to see it full
+  screen, swipe between the block's pictures, and pinch or double tap to
+  zoom; with several pictures you can remove the one shown (with undo).
+  While you edit the caption, an "Add pictures" button adds more. Pictures
+  are scaled down to at most 2048 pixels on their longest side
 - Adding, deleting (with undo) and reordering blocks. Press and hold a
   block's slim handle on the left to drag it. While you edit a block, the
   title bar shows add (a text, checklist or image block below), move up, move
@@ -73,9 +77,11 @@ Each note is a file named `<id>.json`:
       { "text": "Milk", "checked": true },
       { "text": "Bread", "checked": false }
     ]},
-    { "type": "image", "file": "images/20261220-151000-mf2k3a.jpg",
-      "caption": "The shopping list on the fridge",
-      "width": 1536, "height": 2048 }
+    { "type": "image", "caption": "The shopping list on the fridge",
+      "images": [
+        { "file": "images/20261220-151000-mf2k3a.jpg",
+          "width": 1536, "height": 2048 }
+      ]}
   ]
 }
 ```
@@ -86,10 +92,10 @@ range with the style `link` and a `url`. `start` and `end`
 count UTF-16 code units (as Dart and JavaScript count string positions), and
 `end` is not included. The field is left out when nothing is styled.
 
-An image block points to its picture with `file`, a path relative to the
-notes folder; the picture itself is not inside the note. `width` and
-`height` are the picture's size in pixels, so its space can be kept while it
-loads. When you go back to the notes list, pictures that no note mentions any
+An image block lists its pictures in `images`. Each points to its picture
+with `file`, a path relative to the notes folder; the picture itself is not
+inside the note. `width` and `height` are the picture's size in pixels, so
+its space can be kept while it loads. When you go back to the notes list, pictures that no note mentions any
 more (after deleting an image block or a note) are removed.
 
 Block types and fields that this version does not understand are kept as

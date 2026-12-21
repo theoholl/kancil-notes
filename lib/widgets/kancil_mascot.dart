@@ -238,6 +238,11 @@ Matrix4 _headMatrix(KancilStance stance) => _bodyMatrix(stance)
 
 const _earTips = [Offset(148, 10), Offset(130, 20)];
 
+/// Where Kancil's mouth is in [stance], in the drawing's own coordinates:
+/// the place to hold something.
+Offset kancilMouth(KancilStance stance) =>
+    MatrixUtils.transformPoint(_headMatrix(stance), const Offset(186, 63));
+
 /// Paints Kancil in [stance], in the drawing's own coordinates (see
 /// [KancilStance]), without a shadow.
 void paintKancil(Canvas canvas, KancilStance stance) {

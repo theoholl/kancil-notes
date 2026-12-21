@@ -120,22 +120,142 @@ void main() {
       expect(titles(tester), ['Newer', 'Older']);
     });
 
-    testWidgets('a deleted note is gone as soon as you go back', (
+    /// Opens [title] and deletes it.
+    Future<void> deleteNote(WidgetTester tester, String title) async {
+      await tester.tap(find.text(title));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Delete note'));
+    }
+
+    /// Waits for the Undo bar to go by itself.
+    Future<void> waitOutUndo(WidgetTester tester) async {
+      await tester.pump(const Duration(seconds: 6));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('a deleted note folds away, with an Undo bar', (tester) async {
+      await tester.pumpWidget(KancilApp(store: store));
+      await tester.pumpAndSettle();
+      await deleteNote(tester, 'Older');
+      // No question first: it goes right away.
+      await tester.pump();
+      expect(find.byType(AlertDialog), findsNothing);
+      await tester.pumpAndSettle();
+      expect(titles(tester), ['Newer']);
+      expect(find.text('Note deleted'), findsOneWidget);
+      expect(find.text('You have 1 note.'), findsOneWidget);
+      // The file stays until the bar has gone.
+      expect(store.files.containsKey('old'), isTrue);
+      await waitOutUndo(tester);
+      expect(find.text('Note deleted'), findsNothing);
+      expect(store.files.containsKey('old'), isFalse);
+      expect(titles(tester), ['Newer']);
+    });
+
+    testWidgets('Undo brings a deleted note back to its place', (tester) async {
+      await tester.pumpWidget(KancilApp(store: store));
+      await tester.pumpAndSettle();
+      await deleteNote(tester, 'Newer');
+      await tester.pumpAndSettle();
+      expect(titles(tester), ['Older']);
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      expect(titles(tester), ['Newer', 'Older']);
+      expect(find.text('You have 2 notes.'), findsOneWidget);
+      await waitOutUndo(tester);
+      expect(store.files.keys, containsAll(['old', 'new']));
+      expect(titles(tester), ['Newer', 'Older']);
+    });
+
+    testWidgets('Undo works while Kancil is still carrying the note', (
       tester,
     ) async {
       await tester.pumpWidget(KancilApp(store: store));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Older'));
+      await deleteNote(tester, 'Older');
+      // Partway through: the note is folded up and Kancil has come for it.
+      for (var i = 0; i < 25; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(find.text('Note deleted'), findsOneWidget);
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      expect(titles(tester), ['Newer', 'Older']);
+      await waitOutUndo(tester);
+      expect(store.files.containsKey('old'), isTrue);
+    });
+
+    testWidgets('a deleted note keeps its pictures until the bar goes', (
+      tester,
+    ) async {
+      store.images['images/x.jpg'] = Uint8List.fromList([1, 2, 3]);
+      await store.save(
+        Note(
+          id: 'old',
+          title: 'Older',
+          blocks: [
+            ImageBlock(images: [ImageItem(file: 'images/x.jpg')]),
+          ],
+          updated: DateTime(2026, 1, 1),
+        ),
+      );
+      await tester.pumpWidget(KancilApp(store: store));
+      await tester.pumpAndSettle();
+      await deleteNote(tester, 'Older');
+      await tester.pumpAndSettle();
+      expect(store.images.keys, ['images/x.jpg']);
+      await waitOutUndo(tester);
+      expect(store.images, isEmpty);
+    });
+
+    testWidgets('deleting another note finishes the first deletion', (
+      tester,
+    ) async {
+      await tester.pumpWidget(KancilApp(store: store));
+      await tester.pumpAndSettle();
+      await deleteNote(tester, 'Older');
+      await tester.pumpAndSettle();
+      await deleteNote(tester, 'Newer');
+      await tester.pumpAndSettle();
+      expect(store.files.containsKey('old'), isFalse);
+      expect(store.files.containsKey('new'), isTrue);
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      expect(titles(tester), ['Newer']);
+    });
+
+    testWidgets('with reduced motion only the Undo bar shows', (tester) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      await tester.pumpWidget(KancilApp(store: store));
+      await tester.pumpAndSettle();
+      await deleteNote(tester, 'Older');
+      await tester.pump();
+      await tester.pump();
+      expect(titles(tester), ['Newer']);
+      await tester.pumpAndSettle();
+      expect(find.text('Note deleted'), findsOneWidget);
+      await tester.tap(find.text('Undo'));
+      await tester.pump();
+      expect(titles(tester), ['Newer', 'Older']);
+    });
+
+    testWidgets('a new empty note that is deleted has no Undo', (tester) async {
+      await tester.pumpWidget(KancilApp(store: store));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('New note'));
+      await tester.pumpAndSettle();
+      // A new note starts with its first block being edited.
+      await tester.tap(find.byTooltip('Done'));
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Delete note'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Delete'));
-      await tester.pump();
-      await tester.pump();
-      expect(titles(tester), ['Newer']);
-      await tester.pumpAndSettle();
-      expect(titles(tester), ['Newer']);
-      expect(store.files.containsKey('old'), isFalse);
+      expect(find.text('Note deleted'), findsNothing);
+      expect(titles(tester), ['Newer', 'Older']);
+      expect(store.files.length, 2);
     });
 
     testWidgets('Kancil wakes up for the first note', (tester) async {
@@ -788,14 +908,17 @@ void main() {
       expect(find.byTooltip('Bold'), findsNothing);
     });
 
-    testWidgets('deletes the note after confirming', (tester) async {
+    testWidgets('deletes the last note, and Kancil rests again', (
+      tester,
+    ) async {
       await openNote(tester);
       await tester.tap(find.byTooltip('Delete note'));
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
+      expect(find.text('No notes yet'), findsOneWidget);
+      expect(find.text('Note deleted'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 6));
       await tester.pumpAndSettle();
       expect(store.files, isEmpty);
-      expect(find.text('No notes yet'), findsOneWidget);
     });
   });
 }

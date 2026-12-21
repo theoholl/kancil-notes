@@ -3,14 +3,16 @@
 // Licensed under the GNU General Public License version 3. See LICENSE.
 
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 
 /// A faint kawung batik pattern, drawn as outlines only, that fades out from
 /// the bottom left corner towards the middle of the screen.
 ///
-/// Kawung is an everyday Javanese motif: four oval petals around a point,
-/// repeated on a grid. The pattern ignores touches; put it behind content.
+/// Kawung is an everyday Javanese motif: four almond-shaped petals around a
+/// point, repeated on a grid so that the tips of neighbouring petals meet.
+/// The pattern ignores touches; put it behind content.
 class BatikBackground extends StatelessWidget {
   const BatikBackground({super.key});
 
@@ -25,7 +27,7 @@ class BatikBackground extends StatelessWidget {
           painter: KawungPainter(
             color: colors.onSurfaceVariant,
             // Light lines on a dark surface stand out more, so go softer.
-            strength: dark ? 0.2 : 0.32,
+            strength: dark ? 0.22 : 0.34,
           ),
         ),
       ),
@@ -33,7 +35,7 @@ class BatikBackground extends StatelessWidget {
   }
 }
 
-/// Paints the kawung grid, its lines fading with distance from the bottom
+/// Paints the kawung grid, fading smoothly with distance from the bottom
 /// left corner.
 class KawungPainter extends CustomPainter {
   const KawungPainter({required this.color, required this.strength});
@@ -44,81 +46,124 @@ class KawungPainter extends CustomPainter {
   /// The lines' opacity in the corner, from 0 to 1.
   final double strength;
 
-  /// Distance between two motifs on the same row.
-  static const cell = 72.8;
+  /// Distance between two flowers on the same row.
+  static const cell = 84.0;
 
-  // Petal sizes, relative to [cell].
-  static const _petalOffset = cell * 0.25;
-  static const _petalWidth = cell * 0.286;
-  static const _petalHeight = cell * 0.464;
+  static const _lineWidth = 0.8;
 
-  /// The opacity of a motif at [point]: [strength] in the bottom left corner,
-  /// fading to nothing 85% of the way across (and up) the screen.
-  double opacityAt(Offset point, Size size) {
-    final dx = point.dx / (size.width * 0.85);
-    final dy = (size.height - point.dy) / (size.height * 0.85);
+  // The fade is an ellipse around the bottom left corner: it reaches 80% of
+  // the way across the screen and about half way up.
+  static const _fadeWidth = 0.8;
+  static const _fadeHeight = 0.5;
+  static const _fadeStops = [0.0, 0.35, 0.7, 1.0];
+  static const _fadeValues = [1.0, 0.55, 0.15, 0.0];
+
+  /// How much of [strength] is left at [point], from 1 in the bottom left
+  /// corner to 0 at the edge of the fade.
+  static double fadeAt(Offset point, Size size) {
+    final dx = point.dx / (size.width * _fadeWidth);
+    final dy = (size.height - point.dy) / (size.height * _fadeHeight);
     final t = math.sqrt(dx * dx + dy * dy);
-    if (t >= 1) return 0;
-    // Quick at first, then a long soft tail, like the mockup.
-    return t < 0.45
-        ? strength * (1 - t / 0.45 * 0.69)
-        : strength * 0.31 * (1 - (t - 0.45) / 0.55);
+    for (var i = 1; i < _fadeStops.length; i++) {
+      if (t <= _fadeStops[i]) {
+        final f = (t - _fadeStops[i - 1]) / (_fadeStops[i] - _fadeStops[i - 1]);
+        return ui.lerpDouble(_fadeValues[i - 1], _fadeValues[i], f)!;
+      }
+    }
+    return 0;
   }
 
   @override
   void paint(Canvas canvas, Size size) {
     if (size.isEmpty || strength <= 0) return;
-    final paint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.4
-      ..isAntiAlias = true;
+    final bounds = Offset.zero & size;
 
-    const half = cell / 2;
-    final rows = (size.height / half).ceil() + 1;
-    final columns = (size.width / cell).ceil() + 1;
+    // Draw the pattern at full strength, then fade it with a gradient mask,
+    // so the fade is smooth across each line rather than per flower.
+    canvas.saveLayer(bounds, Paint());
+    _pattern(canvas, size);
+    canvas.save();
+    canvas.translate(0, size.height);
+    final rx = size.width * _fadeWidth;
+    final squash = size.height * _fadeHeight / rx;
+    canvas.scale(1, squash);
+    // Beyond the gradient's edge it stays at its last value, 0, which clears
+    // the rest of the pattern.
+    canvas.drawRect(
+      Rect.fromLTRB(-1, -size.height / squash - 1, size.width + 1, 1),
+      Paint()
+        ..blendMode = BlendMode.dstIn
+        ..shader = ui.Gradient.radial(Offset.zero, rx, [
+          for (final v in _fadeValues)
+            const Color(0xFF000000).withValues(alpha: v),
+        ], _fadeStops),
+    );
+    canvas.restore();
+    canvas.restore();
+  }
+
+  void _pattern(Canvas canvas, Size size) {
+    final line = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = _lineWidth
+      ..color = color.withValues(alpha: strength)
+      ..isAntiAlias = true;
+    final dot = Paint()..color = color.withValues(alpha: strength);
+
+    const reach = cell * math.sqrt2 / 2;
+    const gap = cell * 0.045;
+    final petal = _almond(gap, reach - gap, cell * 0.17);
+    final inner = _almond(
+      gap + cell * 0.09,
+      reach - gap - cell * 0.09,
+      cell * 0.08,
+    );
+
+    final columns = (size.width / cell).ceil();
+    final rows = (size.height / cell).ceil();
+    // Count rows up from the bottom so the corner always starts on a flower.
     for (var row = 0; row <= rows; row++) {
-      // Every other row is shifted by half a cell, so motifs sit on a
-      // diagonal grid and their petals touch.
-      final shift = row.isOdd ? half : 0.0;
-      // Count rows up from the bottom so the corner always starts on a motif.
-      final y = size.height - row * half;
       for (var column = 0; column <= columns; column++) {
-        final center = Offset(column * cell + shift, y);
-        final opacity = opacityAt(center, size);
-        if (opacity <= 0.005) continue;
-        paint.color = color.withValues(alpha: opacity);
-        _motif(canvas, center, paint);
+        final center = Offset(column * cell, size.height - row * cell);
+        // Skip flowers that the fade hides completely.
+        if (fadeAt(center, size) == 0 &&
+            fadeAt(center + const Offset(-cell, cell), size) == 0) {
+          continue;
+        }
+        for (var i = 0; i < 4; i++) {
+          canvas.save();
+          canvas.translate(center.dx, center.dy);
+          canvas.rotate(math.pi / 4 + i * math.pi / 2);
+          canvas.drawPath(petal, line);
+          canvas.drawPath(inner, line);
+          canvas.restore();
+          // Four small dots around the heart of the flower.
+          final a = i * math.pi / 2;
+          canvas.drawCircle(
+            center + Offset(math.cos(a), math.sin(a)) * cell * 0.11,
+            0.72,
+            dot,
+          );
+        }
+        // A dot in the middle of the space between four flowers.
+        canvas.drawCircle(
+          center + const Offset(cell / 2, -cell / 2),
+          cell * 0.025,
+          dot,
+        );
       }
     }
   }
 
-  void _motif(Canvas canvas, Offset center, Paint paint) {
-    canvas.drawCircle(center, 2.6, paint);
-    for (var i = 0; i < 4; i++) {
-      canvas.save();
-      canvas.translate(center.dx, center.dy);
-      canvas.rotate(i * math.pi / 2);
-      canvas.drawOval(
-        Rect.fromCenter(
-          center: const Offset(0, -_petalOffset),
-          width: _petalWidth,
-          height: _petalHeight,
-        ),
-        paint,
-      );
-      // The small cross inside each petal.
-      canvas.drawLine(
-        const Offset(0, -_petalOffset - 7.8),
-        const Offset(0, -_petalOffset + 7.8),
-        paint,
-      );
-      canvas.drawLine(
-        const Offset(-3.9, -_petalOffset),
-        const Offset(3.9, -_petalOffset),
-        paint,
-      );
-      canvas.restore();
-    }
+  /// A pointed oval along the x axis, from [start] to [end], whose control
+  /// points sit [bulge] from the axis.
+  static Path _almond(double start, double end, double bulge) {
+    final middle = (start + end) / 2;
+    return Path()
+      ..moveTo(start, 0)
+      ..quadraticBezierTo(middle, -bulge, end, 0)
+      ..quadraticBezierTo(middle, bulge, start, 0)
+      ..close();
   }
 
   @override

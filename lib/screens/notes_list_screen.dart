@@ -162,8 +162,9 @@ class _NotesListScreenState extends State<NotesListScreen> {
       return WakeUpTransition(
         fromKey: _restingKancil,
         toKey: _greetingKancil,
-        emptyState: _EmptyState(mascotKey: _restingKancil, hideMascot: true),
-        list: _list(notes, hideMascot: true),
+        emptyState: ({required hideMascot}) =>
+            _EmptyState(mascotKey: _restingKancil, hideMascot: hideMascot),
+        list: ({required hideMascot}) => _list(notes, hideMascot: hideMascot),
         onDone: () => setState(() => _wakingUp = false),
       );
     }

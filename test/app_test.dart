@@ -168,8 +168,16 @@ void main() {
       }
       expect(find.byType(WakeUpTransition), findsOneWidget);
       await tester.pump(WakeUpTransition.duration ~/ 2);
-      // Mid-hop: one Kancil flying (in two poses), two hidden in place.
-      expect(find.byType(KancilMascot), findsNWidgets(4));
+      // Mid-jump: Kancil is painted by the jump; both mascots are hidden.
+      expect(find.byType(KancilMascot), findsNWidgets(2));
+      for (final o in tester.widgetList<Opacity>(
+        find.ancestor(
+          of: find.byType(KancilMascot),
+          matching: find.byType(Opacity),
+        ),
+      )) {
+        if (o.child is KancilMascot) expect(o.opacity, 0);
+      }
       await tester.pumpAndSettle();
       expect(find.byType(WakeUpTransition), findsNothing);
       expect(find.byType(KancilMascot), findsOneWidget);

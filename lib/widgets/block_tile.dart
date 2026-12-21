@@ -25,7 +25,7 @@ class BlockTile extends StatelessWidget {
     this.active = false,
     this.formatTarget,
     this.loadImage,
-    this.onAddImages,
+    this.onDelete,
   });
 
   final Block block;
@@ -44,8 +44,9 @@ class BlockTile extends StatelessWidget {
   /// Reads pictures for image blocks.
   final ImageLoader? loadImage;
 
-  /// Asks for more pictures for an image block.
-  final VoidCallback? onAddImages;
+  /// Deletes the block. Image blocks use it when their only picture is
+  /// deleted in the full-screen viewer.
+  final VoidCallback? onDelete;
 
   /// Space between two blocks, the same for every kind of block.
   static const gap = 8.0;
@@ -117,8 +118,7 @@ class BlockTile extends StatelessWidget {
                   block: b,
                   loadImage: loadImage ?? (_) async => null,
                   onChanged: onChanged,
-                  active: active,
-                  onAddImages: onAddImages,
+                  onDelete: onDelete,
                 ),
                 final UnknownBlock b => _UnknownBlockView(block: b),
               },

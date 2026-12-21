@@ -220,7 +220,11 @@ class _NoteScreenState extends State<NoteScreen> {
     messenger.hideCurrentSnackBar();
     messenger.showSnackBar(
       SnackBar(
-        content: const Text('Block deleted'),
+        content: Text(
+          block is ImageBlock && block.images.length == 1
+              ? 'Picture deleted'
+              : 'Block deleted',
+        ),
         // A snack bar with an action stays until dismissed unless told
         // otherwise; this one should go away on its own.
         persist: false,
@@ -413,6 +417,12 @@ class _NoteScreenState extends State<NoteScreen> {
     }
     final index = _note.blocks.indexOf(active);
     return [
+      if (active is ImageBlock)
+        IconButton(
+          tooltip: 'Add pictures',
+          icon: const Icon(Icons.add_photo_alternate_outlined),
+          onPressed: () => _addToImageBlock(active),
+        ),
       Builder(
         builder: (buttonContext) => IconButton(
           tooltip: 'Add block below',
@@ -567,9 +577,7 @@ class _NoteScreenState extends State<NoteScreen> {
                 onChanged: _changed,
                 formatTarget: _formatTarget,
                 loadImage: widget.store.loadImage,
-                onAddImages: block is ImageBlock
-                    ? () => _addToImageBlock(block)
-                    : null,
+                onDelete: () => _deleteBlock(block),
                 onFocusChange: (focused) => _onBlockFocusChange(block, focused),
               );
             },

@@ -329,7 +329,7 @@ void main() {
     ) async {
       note.blocks.add(await blockWithPictures(store, 1));
       await openNote(tester);
-      expect(find.byKey(const Key('add-pictures')), findsNothing);
+      expect(find.byTooltip('Add pictures'), findsNothing);
       await tester.tap(find.byKey(const Key('image-caption')));
       await tester.pumpAndSettle();
       expect(find.byTooltip('Delete block'), findsOneWidget);
@@ -342,20 +342,25 @@ void main() {
       expect(find.byType(ImageBlockView), findsNothing);
     });
 
-    testWidgets('while editing, more pictures can be added to the block', (
+    testWidgets('while editing, the title bar adds more pictures', (
       tester,
     ) async {
       note.blocks.add(await blockWithPictures(store, 1));
       await openNote(tester, picker: fakePicker(galleryCount: 2));
       await tester.tap(find.byKey(const Key('image-caption')));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('add-pictures')));
+      await tester.tap(find.byTooltip('Add pictures'));
       await tester.pumpAndSettle();
       await pickFrom(tester, 'image-from-gallery');
       expect(find.byKey(const Key('image-block-picture-2')), findsOneWidget);
       await waitForSave(tester);
       expect(savedBlocks(store, 'n1')[1]['images'], hasLength(3));
       expect(note.blocks, hasLength(2));
+      // Only image blocks get the button.
+      await tester.tap(find.text('one'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Delete block'), findsOneWidget);
+      expect(find.byTooltip('Add pictures'), findsNothing);
     });
 
     testWidgets('tapping the picture opens it full screen', (tester) async {
@@ -366,9 +371,9 @@ void main() {
       await tester.tap(find.byKey(const Key('image-block-picture-0')));
       await tester.pumpAndSettle();
       expect(find.byType(ImageViewer), findsOneWidget);
-      // One picture: no counter and no remove button.
+      // One picture: no counter, but it can be deleted.
       expect(find.byKey(const Key('image-counter')), findsNothing);
-      expect(find.byKey(const Key('remove-picture')), findsNothing);
+      expect(find.byKey(const Key('remove-picture')), findsOneWidget);
       final viewer = find.byType(InteractiveViewer);
       expect(viewer, findsOneWidget);
       double scale() => tester
@@ -428,19 +433,41 @@ void main() {
       expect(find.text('2 / 3'), findsOneWidget);
       expect(block.images[1].file, second);
 
-      // Down to the last picture, which can't be removed here.
+      // Down to one picture.
       await tester.tap(find.byKey(const Key('remove-picture')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('remove-picture')));
       await tester.pumpAndSettle();
       expect(block.images, hasLength(1));
-      expect(find.byKey(const Key('remove-picture')), findsNothing);
+      expect(find.byKey(const Key('image-counter')), findsNothing);
 
       await tester.tap(find.byKey(const Key('close-image-viewer')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('image-block-picture-1')), findsNothing);
       await waitForSave(tester);
       expect(savedBlocks(store, 'n1')[1]['images'], hasLength(1));
+    });
+
+    testWidgets('deleting the only picture deletes the block, with undo', (
+      tester,
+    ) async {
+      note.blocks.add(await blockWithPictures(store, 1));
+      await openNote(tester);
+      await tester.tap(find.byKey(const Key('image-block-picture-0')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('remove-picture')));
+      await tester.pumpAndSettle();
+      expect(find.byType(ImageViewer), findsNothing);
+      expect(find.byType(ImageBlockView), findsNothing);
+      expect(find.text('Picture deleted'), findsOneWidget);
+      await waitForSave(tester);
+      expect(savedBlocks(store, 'n1').map((b) => b['type']), ['text']);
+
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      expect(find.byType(ImageBlockView), findsOneWidget);
+      await waitForSave(tester);
+      expect(savedBlocks(store, 'n1').map((b) => b['type']), ['text', 'image']);
     });
 
     testWidgets('closing the viewer does not start editing the caption', (
@@ -464,7 +491,6 @@ void main() {
         isNull,
       );
       expect(find.byTooltip('Delete block'), findsNothing);
-      expect(find.byKey(const Key('add-pictures')), findsNothing);
     });
 
     testWidgets('a missing picture says so', (tester) async {

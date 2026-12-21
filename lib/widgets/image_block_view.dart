@@ -132,27 +132,22 @@ class _ImageCache {
 /// swipe through them all and zoom.
 ///
 /// Tapping the caption makes the block the one being edited, so that it
-/// can be moved or deleted from the title bar. While it is, a button under
-/// it adds more pictures.
+/// can be moved or deleted, or get more pictures, from the title bar.
 class ImageBlockView extends StatefulWidget {
   const ImageBlockView({
     super.key,
     required this.block,
     required this.loadImage,
     required this.onChanged,
-    this.active = false,
-    this.onAddImages,
+    this.onDelete,
   });
 
   final ImageBlock block;
   final ImageLoader loadImage;
   final VoidCallback onChanged;
 
-  /// Whether the block is being edited, which shows the add button.
-  final bool active;
-
-  /// Asks for more pictures for this block.
-  final VoidCallback? onAddImages;
+  /// Deletes the block, when its only picture is deleted in the viewer.
+  final VoidCallback? onDelete;
 
   /// A single picture is no taller than this in the note, so one tall photo
   /// does not fill the whole screen.
@@ -207,6 +202,7 @@ class _ImageBlockViewState extends State<ImageBlockView> {
             loadImage: _cache.call,
             heroTag: _heroTag,
             onChanged: widget.onChanged,
+            onDeleteBlock: widget.onDelete,
           ),
         ),
       ),
@@ -254,19 +250,6 @@ class _ImageBlockViewState extends State<ImageBlockView> {
             widget.onChanged();
           },
         ),
-        if (widget.active && widget.onAddImages != null)
-          Align(
-            alignment: Alignment.centerLeft,
-            // Pressing it must not end editing first.
-            child: TextFieldTapRegion(
-              child: TextButton.icon(
-                key: const Key('add-pictures'),
-                onPressed: widget.onAddImages,
-                icon: const Icon(Icons.add_photo_alternate_outlined),
-                label: const Text('Add pictures'),
-              ),
-            ),
-          ),
       ],
     );
   }
@@ -482,8 +465,8 @@ class _ImageBlockViewState extends State<ImageBlockView> {
 }
 
 /// The pictures of an image block on a black screen. Swipe to go from one
-/// to the next; pinch or double tap to zoom. With more than one picture, a
-/// button removes the one shown (with undo).
+/// to the next; pinch or double tap to zoom. A button deletes the picture
+/// shown (with undo); deleting the only picture deletes the block.
 class ImageViewer extends StatefulWidget {
   const ImageViewer({
     super.key,
@@ -491,6 +474,7 @@ class ImageViewer extends StatefulWidget {
     required this.loadImage,
     required this.heroTag,
     required this.onChanged,
+    this.onDeleteBlock,
     this.initialIndex = 0,
   });
 
@@ -498,6 +482,10 @@ class ImageViewer extends StatefulWidget {
   final ImageLoader loadImage;
   final Object Function(ImageItem item) heroTag;
   final VoidCallback onChanged;
+
+  /// Deletes the whole block, used when its only picture is deleted.
+  final VoidCallback? onDeleteBlock;
+
   final int initialIndex;
 
   @override
@@ -521,6 +509,14 @@ class _ImageViewerState extends State<ImageViewer> {
   }
 
   void _remove() {
+    if (_images.length == 1) {
+      // The last picture goes with its block; the note offers undo.
+      final deleteBlock = widget.onDeleteBlock;
+      if (deleteBlock == null) return;
+      Navigator.of(context).pop();
+      deleteBlock();
+      return;
+    }
     final index = _index;
     final item = _images[index];
     if (!widget.block.removeImage(index)) return;
@@ -615,10 +611,10 @@ class _ImageViewerState extends State<ImageViewer> {
                             )
                           : const SizedBox.shrink(),
                     ),
-                    if (count > 1)
+                    if (count > 1 || widget.onDeleteBlock != null)
                       IconButton(
                         key: const Key('remove-picture'),
-                        tooltip: 'Remove this picture',
+                        tooltip: 'Delete this picture',
                         color: Colors.white,
                         icon: const Icon(Icons.delete_outline),
                         onPressed: _remove,

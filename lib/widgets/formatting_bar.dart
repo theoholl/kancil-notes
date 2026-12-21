@@ -122,12 +122,37 @@ String displayUrl(String url) => url
     .replaceFirst(RegExp(r'/$'), '');
 
 /// Turns what was typed as an address into a full one: `example.com`
-/// becomes `https://example.com`. Returns null when nothing was typed.
+/// becomes `https://example.com`, and `ana@example.com` an email link.
+/// Returns null when nothing was typed.
 String? normalizeUrl(String input) {
   final url = input.trim();
   if (url.isEmpty) return null;
-  final hasScheme = RegExp(r'^[a-zA-Z][a-zA-Z0-9+.-]*:').hasMatch(url);
-  return hasScheme ? url : 'https://$url';
+  if (RegExp(r'^[a-zA-Z][a-zA-Z0-9+.-]*://').hasMatch(url) ||
+      RegExp(r'^(mailto|tel):', caseSensitive: false).hasMatch(url)) {
+    return url;
+  }
+  if (RegExp(r'^[^\s@/:]+@[^\s@/:]+\.[^\s@/:]+$').hasMatch(url)) {
+    return 'mailto:$url';
+  }
+  return 'https://$url';
+}
+
+/// Whether Kancil will open [url]: a web address with a host, or an email
+/// or phone link. Anything else (such as `javascript:` in a note file from
+/// elsewhere) is shown but not opened.
+bool isOpenableUrl(String url) {
+  if (RegExp(r'\s').hasMatch(url)) return false;
+  final uri = Uri.tryParse(url);
+  if (uri == null) return false;
+  switch (uri.scheme.toLowerCase()) {
+    case 'http' || 'https':
+      return uri.host == 'localhost' ||
+          RegExp(r'^[^.]+(\.[^.]+)+$').hasMatch(uri.host);
+    case 'mailto' || 'tel':
+      return uri.path.isNotEmpty;
+    default:
+      return false;
+  }
 }
 
 /// Shows a sheet that asks for a link's address and, when [askLabel] is
@@ -177,11 +202,12 @@ class _LinkSheet extends StatefulWidget {
 class _LinkSheetState extends State<_LinkSheet> {
   late final _url = TextEditingController(text: widget.url ?? '');
   final _label = TextEditingController();
+  String? _error;
 
   @override
   void initState() {
     super.initState();
-    _url.addListener(() => setState(() {}));
+    _url.addListener(() => setState(() => _error = null));
     _label.addListener(() => setState(() {}));
   }
 
@@ -195,6 +221,10 @@ class _LinkSheetState extends State<_LinkSheet> {
   void _save() {
     final url = normalizeUrl(_url.text);
     if (url == null) return;
+    if (!isOpenableUrl(url)) {
+      setState(() => _error = 'Enter a web address, like example.com');
+      return;
+    }
     final label = _label.text.trim();
     Navigator.pop(context, (
       url: url,
@@ -231,13 +261,15 @@ class _LinkSheetState extends State<_LinkSheet> {
             textInputAction: widget.askLabel
                 ? TextInputAction.next
                 : TextInputAction.done,
-            decoration: const InputDecoration(
+            decoration: InputDecoration(
               labelText: 'Web address',
               hintText: 'example.com',
-              prefixIcon: Icon(Icons.link),
-              border: OutlineInputBorder(),
+              prefixIcon: const Icon(Icons.link),
+              border: const OutlineInputBorder(),
+              errorText: _error,
             ),
-            onSubmitted: widget.askLabel ? null : (_) => _save(),
+            // Keep focus here when the address is refused.
+            onEditingComplete: widget.askLabel ? null : _save,
           ),
           if (widget.askLabel) ...[
             const SizedBox(height: 12),
@@ -250,7 +282,7 @@ class _LinkSheetState extends State<_LinkSheet> {
                 labelText: 'Text to show (optional)',
                 border: OutlineInputBorder(),
               ),
-              onSubmitted: (_) => _save(),
+              onEditingComplete: _save,
             ),
           ],
           const SizedBox(height: 16),

@@ -531,6 +531,73 @@ void main() {
       expect(find.byTooltip('Delete block'), findsOneWidget);
     });
 
+    testWidgets('the link sheet refuses an address that is not one', (
+      tester,
+    ) async {
+      mockClipboard(tester, null);
+      await openNote(tester);
+      await tester.tap(blockFields().first);
+      await tester.pumpAndSettle();
+      final controller =
+          tester.widget<TextField>(blockFields().first).controller!
+              as StyledTextController;
+      controller.selection = const TextSelection(
+        baseOffset: 0,
+        extentOffset: 3,
+      );
+      await tester.pump();
+      await tester.tap(find.byTooltip('Add link'));
+      await tester.pumpAndSettle();
+      final save = find.byKey(const Key('link-save'));
+      expect(tester.widget<FilledButton>(save).onPressed, isNull);
+      await tester.enterText(find.byKey(const Key('link-url')), 'my site');
+      await tester.pump();
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Enter a web address, like example.com'),
+        findsOneWidget,
+      );
+      await tester.enterText(find.byKey(const Key('link-url')), 'mysite.com');
+      await tester.pump();
+      expect(find.text('Enter a web address, like example.com'), findsNothing);
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(controller.styleRanges, const [
+        StyleRange('link', 0, 3, url: 'https://mysite.com'),
+      ]);
+    });
+
+    testWidgets('a link from a file that is not a web link is not opened', (
+      tester,
+    ) async {
+      await store.save(
+        Note(
+          id: 'n1',
+          title: 'Plan',
+          blocks: [
+            TextBlock(
+              text: 'click',
+              styles: const [
+                StyleRange('link', 0, 5, url: 'javascript:alert(1)'),
+              ],
+            ),
+          ],
+        ),
+      );
+      await openNote(tester);
+      await tester.tap(blockFields().first);
+      await tester.pumpAndSettle();
+      final controller = tester
+          .widget<TextField>(blockFields().first)
+          .controller!;
+      controller.selection = const TextSelection.collapsed(offset: 2);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('open-link')));
+      await tester.pumpAndSettle();
+      expect(find.text('Couldn’t open javascript:alert(1)'), findsOneWidget);
+    });
+
     testWidgets('a new link starts with a web address from the clipboard', (
       tester,
     ) async {

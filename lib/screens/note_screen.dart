@@ -281,12 +281,11 @@ class _NoteScreenState extends State<NoteScreen> {
   }
 
   Future<void> _openLink(String url) async {
-    final uri = Uri.tryParse(url);
     var opened = false;
     try {
       opened =
-          uri != null &&
-          await launchUrl(uri, mode: LaunchMode.externalApplication);
+          isOpenableUrl(url) &&
+          await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
     } on PlatformException {
       opened = false;
     }

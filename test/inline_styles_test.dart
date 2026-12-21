@@ -5,6 +5,7 @@ import 'package:kancil/models/block.dart';
 import 'package:kancil/models/inline_styles.dart';
 import 'package:kancil/models/note.dart';
 import 'package:kancil/storage/note_store.dart';
+import 'package:kancil/widgets/formatting_bar.dart';
 import 'package:kancil/widgets/styled_text_controller.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -111,6 +112,35 @@ void main() {
           StyleRange('link', i, i + 1, url: 'https://example.com/$i'),
       ];
       expect(StyleMap.fromRanges(100, ranges).toRanges(), ranges);
+    });
+  });
+
+  group('Link addresses', () {
+    test('typed addresses get a scheme', () {
+      expect(normalizeUrl('  '), isNull);
+      expect(normalizeUrl('kancil.app'), 'https://kancil.app');
+      expect(
+        normalizeUrl(' kancil.app/notes?id=1 '),
+        'https://kancil.app/notes?id=1',
+      );
+      expect(normalizeUrl('http://kancil.app'), 'http://kancil.app');
+      expect(normalizeUrl('ana@example.com'), 'mailto:ana@example.com');
+      expect(normalizeUrl('mailto:ana@example.com'), 'mailto:ana@example.com');
+      expect(normalizeUrl('tel:+6221123'), 'tel:+6221123');
+      expect(normalizeUrl('localhost:8080'), 'https://localhost:8080');
+    });
+
+    test('only web, email and phone links open', () {
+      expect(isOpenableUrl('https://kancil.app'), isTrue);
+      expect(isOpenableUrl('https://localhost:8080'), isTrue);
+      expect(isOpenableUrl('mailto:ana@example.com'), isTrue);
+      expect(isOpenableUrl('tel:+6221123'), isTrue);
+      expect(isOpenableUrl('https://kancil'), isFalse);
+      expect(isOpenableUrl('https://my site.com'), isFalse);
+      expect(isOpenableUrl('https://'), isFalse);
+      expect(isOpenableUrl('javascript:alert(1)'), isFalse);
+      expect(isOpenableUrl('file:///etc/passwd'), isFalse);
+      expect(isOpenableUrl('mailto:'), isFalse);
     });
   });
 
@@ -263,6 +293,175 @@ void main() {
       expect(c.text, 'skim the docs please');
     });
 
+    group('edge cases', () {
+      test('typing before a link at the very start does not grow it', () {
+        final c = make('link text', const [StyleRange('link', 0, 4, url: url)]);
+        select(c, 0);
+        type(c, 'A ');
+        expect(c.styleRanges, const [StyleRange('link', 2, 6, url: url)]);
+      });
+
+      test('bold at the very start is kept for text typed before it', () {
+        final c = make('Hi there', const [StyleRange(bold, 0, 2)]);
+        select(c, 0);
+        type(c, 'Oh ');
+        expect(c.styleRanges, const [StyleRange(bold, 0, 5)]);
+      });
+
+      test('autocorrect replacing a whole linked word keeps the link', () {
+        final c = make('see teh docs', const [
+          StyleRange('link', 4, 7, url: url),
+        ]);
+        // The keyboard swaps "teh" for "the", as one edit.
+        c.value = const TextEditingValue(
+          text: 'see the docs',
+          selection: TextSelection.collapsed(offset: 7),
+        );
+        expect(c.styleRanges, const [StyleRange('link', 4, 7, url: url)]);
+      });
+
+      test('a word swapped by autocorrect keeps its bold', () {
+        final c = make('so teh end', const [StyleRange(bold, 3, 6)]);
+        c.value = const TextEditingValue(
+          text: 'so the end',
+          selection: TextSelection.collapsed(offset: 6),
+        );
+        expect(c.styleRanges, const [StyleRange(bold, 3, 6)]);
+      });
+
+      test('the keyboard composing a word at the end of a link', () {
+        final c = make('see this', const [StyleRange('link', 4, 8, url: url)]);
+        select(c, 8);
+        // Keyboards send the whole word again with each letter.
+        c.value = const TextEditingValue(
+          text: 'see thiss',
+          selection: TextSelection.collapsed(offset: 9),
+          composing: TextRange(start: 4, end: 9),
+        );
+        expect(c.styleRanges, const [StyleRange('link', 4, 8, url: url)]);
+      });
+
+      test('un-bolding the middle of a bold run splits it', () {
+        final c = make('abcdef', const [StyleRange(bold, 0, 6)]);
+        select(c, 2, 4);
+        expect(c.isActive(bold), isTrue);
+        c.toggle(bold);
+        expect(c.styleRanges, const [
+          StyleRange(bold, 0, 2),
+          StyleRange(bold, 4, 6),
+        ]);
+      });
+
+      test('bold and italic overlap, and each comes off on its own', () {
+        final c = make('abcdef');
+        select(c, 0, 4);
+        c.toggle(bold);
+        select(c, 2, 6);
+        c.toggle(italic);
+        expect(c.styleRanges, const [
+          StyleRange(bold, 0, 4),
+          StyleRange(italic, 2, 6),
+        ]);
+        select(c, 0, 6);
+        c.toggle(bold);
+        expect(c.styleRanges, const [
+          StyleRange(bold, 0, 6),
+          StyleRange(italic, 2, 6),
+        ]);
+        c.toggle(bold);
+        expect(c.styleRanges, const [StyleRange(italic, 2, 6)]);
+      });
+
+      test('a link over bold text keeps the bold, and removing it too', () {
+        final c = make('one two', const [StyleRange(bold, 0, 3)]);
+        c.setLink(0, 7, url);
+        expect(c.styleRanges, const [
+          StyleRange(bold, 0, 3),
+          StyleRange('link', 0, 7, url: url),
+        ]);
+        c.removeLink(0, 7);
+        expect(c.styleRanges, const [StyleRange(bold, 0, 3)]);
+      });
+
+      test('emoji and other two-unit characters keep their styles', () {
+        final c = make('a😀b');
+        select(c, 1, 3);
+        c.toggle(bold);
+        expect(c.styleRanges, const [StyleRange(bold, 1, 3)]);
+        select(c, 3);
+        type(c, '🎉');
+        expect(c.text, 'a😀🎉b');
+        expect(c.styleRanges, const [StyleRange(bold, 1, 5)]);
+        // Swapping one emoji for another that shares its first unit.
+        c.value = const TextEditingValue(
+          text: 'a😁🎉b',
+          selection: TextSelection.collapsed(offset: 3),
+        );
+        expect(c.styleRanges, const [StyleRange(bold, 1, 5)]);
+        final span = c.buildTextSpan(
+          context: _FakeContext(),
+          withComposing: false,
+        );
+        expect(span.toPlainText(), 'a😁🎉b');
+      });
+
+      test('deleting all the text and typing again starts plain', () {
+        final c = make('abc', const [StyleRange(bold, 0, 3)]);
+        c.value = const TextEditingValue(
+          text: '',
+          selection: TextSelection.collapsed(offset: 0),
+        );
+        expect(c.styleRanges, isEmpty);
+        type(c, 'x');
+        expect(c.styleRanges, isEmpty);
+      });
+
+      test('toggling in an empty block styles the first text', () {
+        final c = make('');
+        select(c, 0);
+        c.toggle(italic);
+        type(c, 'Hi');
+        expect(c.styleRanges, const [StyleRange(italic, 0, 2)]);
+      });
+
+      test('undo brings back deleted text with its styles', () {
+        final c = make('one two three', const [StyleRange(bold, 4, 7)]);
+        const before = TextEditingValue(
+          text: 'one two three',
+          selection: TextSelection(baseOffset: 4, extentOffset: 8),
+        );
+        c.value = before;
+        type(c, '');
+        expect(c.text, 'one three');
+        // Undo sets the old value back in one go.
+        c.value = before;
+        expect(c.styleRanges, const [StyleRange(bold, 4, 7)]);
+      });
+
+      test('pasting a web address over a selected address replaces it', () {
+        final c = make('see https://old.example now');
+        select(c, 4, 23);
+        type(c, 'https://new.example');
+        expect(c.text, 'see https://new.example now');
+        expect(c.styleRanges, isEmpty);
+      });
+
+      test(
+        'selecting part of a link and its neighbour finds no single link',
+        () {
+          final c = make('see this now', linked);
+          select(c, 2, 6);
+          expect(c.link, isNull);
+          // Linking that selection replaces the old link where they overlap.
+          c.setLink(2, 6, 'https://other.example');
+          expect(c.styleRanges, const [
+            StyleRange('link', 2, 6, url: 'https://other.example'),
+            StyleRange('link', 6, 8, url: url),
+          ]);
+        },
+      );
+    });
+
     test('revision changes with text and styles, not with the cursor', () {
       final c = make('abc');
       final start = c.revision;
@@ -275,4 +474,12 @@ void main() {
       expect(c.revision, start + 2);
     });
   });
+}
+
+/// Enough of a BuildContext for drawing spans in a unit test.
+class _FakeContext extends Fake implements BuildContext {
+  @override
+  T? dependOnInheritedWidgetOfExactType<T extends InheritedWidget>({
+    Object? aspect,
+  }) => null;
 }

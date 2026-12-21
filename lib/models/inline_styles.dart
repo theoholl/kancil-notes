@@ -104,7 +104,8 @@ class StyleRange {
 class StyleMap {
   /// No styles over a text of [length] characters.
   StyleMap.plain(int length)
-    : _chars = List.filled(length, _none, growable: true);
+    : _chars = List.filled(length, _none, growable: true),
+      _shared = {};
 
   /// Builds the map from [ranges] over a text of [length] characters.
   /// Parts of ranges outside the text are ignored.
@@ -116,13 +117,20 @@ class StyleMap {
     return map;
   }
 
+  StyleMap._copy(StyleMap other)
+    : _chars = List.of(other._chars),
+      _shared = other._shared;
+
+  /// A copy that can be changed without changing this map.
+  StyleMap copy() => StyleMap._copy(this);
+
   static const Set<String> _none = {};
 
   /// The styles of each character. The sets are shared and never changed.
   final List<Set<String>> _chars;
 
-  /// Shared sets, so equal sets are the same object.
-  final Map<String, Set<String>> _shared = {};
+  /// Shared sets, so equal sets are the same object. Copies share it too.
+  final Map<String, Set<String>> _shared;
 
   Set<String> _share(Set<String> styles) {
     if (styles.isEmpty) return _none;

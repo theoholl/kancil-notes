@@ -15,9 +15,22 @@ import '../models/inline_styles.dart';
 class StyledTextController extends TextEditingController {
   StyledTextController({String text = '', List<StyleRange> styles = const []})
     : _styles = StyleMap.fromRanges(text.length, styles),
-      super(text: text);
+      super(text: text) {
+    _remember();
+  }
 
-  final StyleMap _styles;
+  StyleMap _styles;
+
+  /// The styles of recent texts, newest last, so that undo (which puts an
+  /// earlier text back in one go) brings back their styles too.
+  final Map<String, StyleMap> _history = {};
+  static const _historySize = 50;
+
+  void _remember() {
+    _history.remove(text);
+    _history[text] = _styles.copy();
+    if (_history.length > _historySize) _history.remove(_history.keys.first);
+  }
 
   /// Styles for the next typed text, set by [toggle] at a cursor.
   Set<String>? _pending;
@@ -40,6 +53,7 @@ class StyledTextController extends TextEditingController {
       _styles.apply(InlineStyle.linkTo(pastedUrl), sel.start, sel.end, true);
       _pending = null;
       _revision++;
+      _remember();
       super.value = old.copyWith(
         selection: TextSelection.collapsed(offset: sel.end),
         composing: TextRange.empty,
@@ -47,9 +61,18 @@ class StyledTextController extends TextEditingController {
       return;
     }
     if (newValue.text != old.text) {
-      _followEdit(old.text, newValue.text);
+      final earlier = _history[newValue.text];
+      if (earlier != null) {
+        // Back to a text seen before, as after undo: use its styles.
+        _styles = earlier.copy();
+      } else {
+        _followEdit(old.text, newValue.text);
+      }
       _pending = null;
       _revision++;
+      super.value = newValue;
+      _remember();
+      return;
     } else if (newValue.selection != old.selection) {
       _pending = null;
     }
@@ -79,15 +102,19 @@ class StyledTextController extends TextEditingController {
             // Typing over a selection keeps the style of what it replaces.
             ? _styles.stylesAt(prefix)
             : _styles.stylesForInsertAt(prefix));
-    // A link takes in new text only when there is link on both sides.
-    final next = removedEnd < _styles.length
-        ? _styles.stylesAt(removedEnd)
-        : const <String>{};
-    if (styles.any((s) => _isLink(s) && !next.contains(s))) {
-      styles = {
-        for (final s in styles)
-          if (!_isLink(s) || next.contains(s)) s,
-      };
+    // Text that replaces part of a link stays in it, as when autocorrect
+    // fixes a linked word. New text only joins a link when there is link
+    // on both sides of it.
+    if (removedEnd == prefix) {
+      final previous = prefix > 0
+          ? _styles.stylesAt(prefix - 1)
+          : const <String>{};
+      final next = prefix < _styles.length
+          ? _styles.stylesAt(prefix)
+          : const <String>{};
+      bool keep(String s) =>
+          !_isLink(s) || (previous.contains(s) && next.contains(s));
+      if (!styles.every(keep)) styles = styles.where(keep).toSet();
     }
     _styles.replace(prefix, removedEnd, inserted, styles);
   }
@@ -108,7 +135,10 @@ class StyledTextController extends TextEditingController {
       return null;
     }
     final text = after.substring(sel.start, sel.start + inserted).trim();
-    return _webAddress.hasMatch(text) ? text : null;
+    if (!_webAddress.hasMatch(text)) return null;
+    // Pasting an address over another one replaces it.
+    final selected = before.substring(sel.start, sel.end).trim();
+    return _webAddress.hasMatch(selected) ? null : text;
   }
 
   static final _webAddress = RegExp(r'^https?://[^\s]+\.[^\s]+$');
@@ -143,6 +173,7 @@ class StyledTextController extends TextEditingController {
     _styles.removeLinks(start, end);
     _styles.apply(InlineStyle.linkTo(url), start, end, true);
     _revision++;
+    _remember();
     notifyListeners();
   }
 
@@ -163,6 +194,7 @@ class StyledTextController extends TextEditingController {
   void removeLink(int start, int end) {
     _styles.removeLinks(start, end);
     _revision++;
+    _remember();
     notifyListeners();
   }
 
@@ -193,6 +225,7 @@ class StyledTextController extends TextEditingController {
       final on = !_styles.allHave(style, sel.start, sel.end);
       _styles.apply(style, sel.start, sel.end, on);
       _revision++;
+      _remember();
     }
     notifyListeners();
   }

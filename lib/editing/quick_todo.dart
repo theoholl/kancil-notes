@@ -14,8 +14,9 @@ import 'note_editor.dart';
 /// The quick to-do list on the home screen, kept saved.
 ///
 /// It is an ordinary note, pinned with [Note.todoPin], whose first
-/// checklist holds the tasks, so it can also be opened and edited as a
-/// whole note. The note is made when the first task is added.
+/// checklist holds the tasks, so it stays a readable file that search can
+/// find. It is only edited on the home screen. The note is made when the
+/// first task is added.
 ///
 /// Ticked tasks stay in the note, ticked, until they are cleared.
 class QuickTodo extends ChangeNotifier {
@@ -113,6 +114,18 @@ class QuickTodo extends ChangeNotifier {
     _changed();
   }
 
+  /// Takes [item] out of the list. Returns what [restore] needs to put it
+  /// back.
+  List<(int, ChecklistItem)> remove(ChecklistItem item) {
+    final list = _list;
+    final index = list?.items.indexOf(item) ?? -1;
+    if (list == null || index < 0) return const [];
+    list.items.removeAt(index);
+    if (list.items.isEmpty) list.items.add(ChecklistItem());
+    _changed();
+    return [(index, item)];
+  }
+
   /// Takes the ticked tasks out of the list. Returns what [restore] needs
   /// to put them back.
   List<(int, ChecklistItem)> clearDone() {
@@ -131,7 +144,8 @@ class QuickTodo extends ChangeNotifier {
     return removed;
   }
 
-  /// Puts back tasks taken out by [clearDone], in their old places.
+  /// Puts back tasks taken out by [remove] or [clearDone], in their old
+  /// places.
   void restore(List<(int, ChecklistItem)> removed) {
     final list = _list;
     if (list == null || removed.isEmpty) return;

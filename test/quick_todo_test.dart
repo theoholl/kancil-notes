@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kancil/editing/note_editor.dart';
 import 'package:kancil/main.dart';
-import 'package:kancil/mascot/leaping_kancil.dart';
 import 'package:kancil/models/block.dart';
 import 'package:kancil/models/note.dart';
 import 'package:kancil/storage/note_store.dart';
@@ -119,9 +118,14 @@ void main() {
     expect(find.text('1 left'), findsOneWidget);
   });
 
-  testWidgets('a ticked task goes after a moment, and Kancil leaps when '
-      'the last is done', (tester) async {
-    final store = storeWithTodo([('Water plants', false), ('Post card', true)]);
+  testWidgets('a ticked task goes after a moment, unless ticked off again', (
+    tester,
+  ) async {
+    final store = storeWithTodo([
+      ('Water plants', false),
+      ('Feed cat', false),
+      ('Post card', true),
+    ]);
     await tester.pumpWidget(KancilApp(store: store));
     await tester.pumpAndSettle();
     // Ticked tasks are not shown.
@@ -130,18 +134,44 @@ void main() {
 
     await tester.tap(find.text('Water plants'));
     await tester.pump();
-    // Still there, struck through, while Kancil leaps.
+    // Still there, struck through, for a moment.
     expect(find.text('Water plants'), findsOneWidget);
-    expect(find.byType(LeapingKancil), findsOneWidget);
-    expect(find.text('All done'), findsOneWidget);
-
-    await tester.pump(QuickTodoCard.linger);
-    await tester.pump(LeapingKancil.duration);
-    await tester.pump(QuickTodoCard.afterLeap);
+    expect(find.text('1 left'), findsOneWidget);
+    await tester.pump(QuickTodoCard.linger + QuickTodoCard.fade);
     await tester.pumpAndSettle();
     expect(find.text('Water plants'), findsNothing);
-    expect(find.byType(LeapingKancil), findsNothing);
-    expect(savedTasks(store), [('Water plants', true), ('Post card', true)]);
+
+    // Changed your mind: tick it off again before it goes, and it stays.
+    await tester.tap(find.text('Feed cat'));
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.tap(find.text('Feed cat'));
+    await tester.pump(QuickTodoCard.linger + QuickTodoCard.fade);
+    await tester.pumpAndSettle();
+    expect(find.text('Feed cat'), findsOneWidget);
+    await waitForSave(tester);
+    expect(savedTasks(store), [
+      ('Water plants', true),
+      ('Feed cat', false),
+      ('Post card', true),
+    ]);
+  });
+
+  testWidgets('swiping a task deletes it, with undo', (tester) async {
+    final store = storeWithTodo([('Water plants', false), ('Feed cat', false)]);
+    await tester.pumpWidget(KancilApp(store: store));
+    await tester.pumpAndSettle();
+
+    await tester.drag(find.text('Water plants'), const Offset(-500, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('Water plants'), findsNothing);
+    expect(find.text('Task deleted'), findsOneWidget);
+    await waitForSave(tester);
+    expect(savedTasks(store), [('Feed cat', false)]);
+
+    await tester.tap(find.text('Undo'));
+    await waitForSave(tester);
+    expect(find.text('Water plants'), findsOneWidget);
+    expect(savedTasks(store), [('Water plants', false), ('Feed cat', false)]);
   });
 
   testWidgets('clears done tasks, with undo', (tester) async {
@@ -177,29 +207,6 @@ void main() {
     expect(find.text('1 left'), findsOneWidget);
   });
 
-  testWidgets('opens as a whole note, and shows changes made there', (
-    tester,
-  ) async {
-    final store = storeWithTodo([('Water plants', false)], other: 'Trip');
-    await tester.pumpWidget(KancilApp(store: store));
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.byTooltip('Open as a note'));
-    await tester.pumpAndSettle();
-    expect(find.text('Water plants'), findsOneWidget);
-    // Tick it in the note.
-    await tester.tap(find.byType(Checkbox).first);
-    await tester.pumpAndSettle();
-    await tester.pageBack();
-    await tester.pumpAndSettle();
-
-    expect(find.text('Water plants'), findsNothing);
-    expect(find.text('All done'), findsOneWidget);
-    expect(savedTasks(store), [('Water plants', true)]);
-    // It is still not in the list of notes.
-    expect(find.text('You have 1 note.'), findsOneWidget);
-  });
-
   testWidgets('search finds the to-do list', (tester) async {
     final store = storeWithTodo([('Water plants', false)], other: 'Trip');
     await tester.pumpWidget(KancilApp(store: store));
@@ -210,5 +217,21 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('1 note'), findsOneWidget);
     expect(find.text('To do'), findsOneWidget);
+
+    // It opens on the home screen, not as a note.
+    await tester.tap(find.text('To do'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('search-field')), findsNothing);
+    expect(find.text('Water plants'), findsOneWidget);
+    expect(find.byKey(const Key('quick-todo-add')), findsOneWidget);
+  });
+
+  testWidgets('has no way to open it as a note', (tester) async {
+    await tester.pumpWidget(
+      KancilApp(store: storeWithTodo([('Water plants', false)])),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Open as a note'), findsNothing);
+    expect(find.byIcon(Icons.open_in_full), findsNothing);
   });
 }

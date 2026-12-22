@@ -70,11 +70,10 @@ JSON file on your device.
 - A quick to-do list on the home screen: the To do card under the greeting
   holds tasks that don't need a note of their own. Type in "Add a task" and
   press Enter to add one (the field stays ready for the next). A ticked task
-  stays a moment, struck through, then goes; when the last one is ticked,
-  Kancil hops over from the greeting card and leaps for joy. "Clear done"
-  takes the ticked tasks out (with undo). Tap the header to fold the card
-  to one line, which it remembers, or open the list as a whole note.
-  Search finds its tasks too
+  stays a moment, struck through, then fades away; tick it off again in that
+  moment to keep it. Swipe a task aside to delete it, and "Clear done" takes
+  the ticked tasks out (both with undo). Tap the header to fold the card to
+  one line, which it remembers. Search finds its tasks too
 - Automatic saving, one JSON file per note
 
 Next on the plan: bullet points and tags.
@@ -132,8 +131,9 @@ of cells. `header` is left out when the first row is not a header.
 
 The quick to-do list on the home screen is an ordinary note, titled "To do",
 whose first checklist holds the tasks. It has `"pinned": "todo"` at the top,
-which keeps it out of the notes list, and `"folded": true` while its card is
-folded. A Kancil from before the to-do list shows it as any other note.
+which keeps it out of the notes list (it is only edited on its card), and
+`"folded": true` while its card is folded. A Kancil from before the to-do
+list shows it as any other note.
 
 Block types and fields that this version does not understand, in a block
 or at the top of the note, are kept as they are when a note is saved, so

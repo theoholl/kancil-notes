@@ -69,9 +69,6 @@ class _NotesListScreenState extends State<NotesListScreen>
     },
   );
 
-  /// Whether Kancil has gone to the to-do card to leap for joy.
-  bool _celebrating = false;
-
   /// Saves the to-do list right away when the user switches apps.
   late final AppLifecycleListener _lifecycle;
 
@@ -144,7 +141,7 @@ class _NotesListScreenState extends State<NotesListScreen>
   }
 
   Future<void> _open(Note note, {bool isNew = false}) async {
-    if (note.isQuickTodo) return _openTodo();
+    if (note.isQuickTodo) return _showTodo();
     final before = isNew ? null : encodeNote(note);
     final wasEmpty = _notes?.isEmpty ?? false;
     final closed = Completer<void>();
@@ -197,64 +194,11 @@ class _NotesListScreenState extends State<NotesListScreen>
     if (closed.isCompleted) unawaited(_removeUnusedImages());
   }
 
-  /// Opens the to-do list as a whole note, and shows it on the card again
-  /// once it is closed.
-  Future<void> _openTodo() async {
-    final todo = _todo.note;
-    if (todo == null) return;
-    await _todo.flush();
-    if (!mounted) return;
-    // The note screen edits a copy, so that the card's own saves can't
-    // overwrite its changes.
-    final note = decodeNote(todo.id, encodeNote(todo)) ?? todo;
-    final closed = Completer<void>();
-    final deleted = await Navigator.of(context).push<bool>(
-      MaterialPageRoute<bool>(
-        builder: (_) => NoteScreen(
-          store: widget.store,
-          note: note,
-          onClosed: () {
-            if (!closed.isCompleted) closed.complete();
-          },
-        ),
-      ),
-    );
-    if (!mounted) return;
-    _todo.load(note);
-    if (deleted == true) {
-      _todo.load(null);
-      await closed.future.timeout(const Duration(seconds: 5), onTimeout: () {});
-      if (!mounted) return;
-      final messenger = ScaffoldMessenger.of(context);
-      messenger.hideCurrentSnackBar();
-      var undone = false;
-      final bar = messenger.showSnackBar(
-        SnackBar(
-          content: const Text('To-do list deleted'),
-          persist: false,
-          duration: const Duration(seconds: 5),
-          action: SnackBarAction(
-            label: 'Undo',
-            onPressed: () {
-              undone = true;
-              if (_todo.note == null) _todo.load(note);
-            },
-          ),
-        ),
-      );
-      await bar.closed;
-      if (!undone && _todo.note?.id != note.id) {
-        try {
-          await widget.store.delete(note.id);
-        } catch (_) {
-          // It stays, and shows again next time.
-        }
-        await _removeUnusedImages();
-      }
-      return;
-    }
-    await closed.future.timeout(const Duration(seconds: 5), onTimeout: () {});
-    await _removeUnusedImages();
+  /// Shows the to-do card, unfolded, for a search hit on it: the list
+  /// is only ever edited there.
+  void _showTodo() {
+    _endSearch();
+    _todo.folded = false;
   }
 
   Future<void> _removeUnusedImages() async {
@@ -464,13 +408,7 @@ class _NotesListScreenState extends State<NotesListScreen>
         : _list(notes);
   }
 
-  Widget _todoCard() => QuickTodoCard(
-    todo: _todo,
-    onOpen: () => unawaited(_openTodo()),
-    onCelebrating: (on) {
-      if (mounted) setState(() => _celebrating = on);
-    },
-  );
+  Widget _todoCard() => QuickTodoCard(todo: _todo);
 
   Widget _list(List<Note> notes, {bool hideMascot = false}) {
     return ListView.builder(
@@ -483,7 +421,7 @@ class _NotesListScreenState extends State<NotesListScreen>
             noteCount: notes.where((n) => !_isPending(n.id)).length,
             mascotKey: _greetingKancil,
             hideMascot: hideMascot,
-            mascotAway: _kancilOut || _celebrating,
+            mascotAway: _kancilOut,
           );
         }
         if (i == 1) return _todoCard();

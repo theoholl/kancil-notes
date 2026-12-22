@@ -7,36 +7,23 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../editing/quick_todo.dart';
-import '../mascot/leaping_kancil.dart';
 import '../models/block.dart';
 
 /// The quick to-do list on the home screen: the tasks not ticked yet, a
 /// line to add one, and a header that folds the card up.
 ///
-/// A ticked task stays a moment, struck through, then goes. When the last
-/// one is ticked, Kancil leaps for joy.
+/// A ticked task stays a moment, struck through, then fades away; ticking
+/// it off again in that moment keeps it. Swiping a task aside deletes it.
 class QuickTodoCard extends StatefulWidget {
-  const QuickTodoCard({
-    super.key,
-    required this.todo,
-    required this.onOpen,
-    this.onCelebrating,
-  });
+  const QuickTodoCard({super.key, required this.todo});
 
   final QuickTodo todo;
-
-  /// Opens the list as a whole note.
-  final VoidCallback onOpen;
-
-  /// Called with true when Kancil comes to the card to leap, and with false
-  /// when it has gone back.
-  final ValueChanged<bool>? onCelebrating;
 
   /// How long a ticked task stays before it goes.
   static const linger = Duration(milliseconds: 1200);
 
-  /// How long Kancil stays after its leap.
-  static const afterLeap = Duration(milliseconds: 1200);
+  /// How long a ticked task takes to fade away.
+  static const fade = Duration(milliseconds: 200);
 
   @override
   State<QuickTodoCard> createState() => _QuickTodoCardState();
@@ -49,16 +36,14 @@ class _QuickTodoCardState extends State<QuickTodoCard> {
   /// Ticked tasks still shown, struck through, until their time is up.
   final _lingering = <ChecklistItem, Timer>{};
 
-  bool _celebrating = false;
-  Timer? _celebrationEnd;
+  /// Ticked tasks fading away, after their time is up.
+  final _fading = <ChecklistItem>{};
 
   @override
   void dispose() {
     for (final t in _lingering.values) {
       t.cancel();
     }
-    _celebrationEnd?.cancel();
-    if (_celebrating) widget.onCelebrating?.call(false);
     _add.dispose();
     _addFocus.dispose();
     super.dispose();
@@ -71,54 +56,58 @@ class _QuickTodoCardState extends State<QuickTodoCard> {
   }
 
   void _toggle(ChecklistItem item, bool checked) {
-    final todo = widget.todo;
-    final wasOpen = todo.open.isNotEmpty;
-    todo.setChecked(item, checked);
+    if (_fading.contains(item)) return;
+    widget.todo.setChecked(item, checked);
     _lingering.remove(item)?.cancel();
     if (checked) {
       _lingering[item] = Timer(QuickTodoCard.linger, () {
-        if (mounted) setState(() => _lingering.remove(item));
+        if (!mounted) return;
+        final fade = MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : QuickTodoCard.fade;
+        setState(() => _fading.add(item));
+        _lingering[item] = Timer(fade, () {
+          if (!mounted) return;
+          setState(() {
+            _fading.remove(item);
+            _lingering.remove(item);
+          });
+        });
       });
-      if (wasOpen && todo.open.isEmpty) _celebrate();
     }
     setState(() {});
   }
 
-  void _celebrate() {
-    if (MediaQuery.disableAnimationsOf(context)) return;
-    _celebrationEnd?.cancel();
-    setState(() => _celebrating = true);
-    widget.onCelebrating?.call(true);
-  }
-
-  void _leapDone() {
-    _celebrationEnd = Timer(QuickTodoCard.afterLeap, () {
-      if (!mounted) return;
-      setState(() => _celebrating = false);
-      widget.onCelebrating?.call(false);
-    });
+  void _delete(ChecklistItem item) {
+    _lingering.remove(item)?.cancel();
+    _fading.remove(item);
+    final todo = widget.todo;
+    final removed = todo.remove(item);
+    if (removed.isEmpty) return;
+    _offerUndo('Task deleted', () => todo.restore(removed));
   }
 
   void _clearDone() {
     final todo = widget.todo;
     final removed = todo.clearDone();
     if (removed.isEmpty) return;
+    _offerUndo(
+      removed.length == 1
+          ? '1 task cleared'
+          : '${removed.length} tasks cleared',
+      () => todo.restore(removed),
+    );
+  }
+
+  void _offerUndo(String message, VoidCallback undo) {
     final messenger = ScaffoldMessenger.of(context);
     messenger.hideCurrentSnackBar();
     messenger.showSnackBar(
       SnackBar(
-        content: Text(
-          removed.length == 1
-              ? '1 task cleared'
-              : '${removed.length} '
-                    'tasks cleared',
-        ),
+        content: Text(message),
         persist: false,
         duration: const Duration(seconds: 5),
-        action: SnackBarAction(
-          label: 'Undo',
-          onPressed: () => todo.restore(removed),
-        ),
+        action: SnackBarAction(label: 'Undo', onPressed: undo),
       ),
     );
   }
@@ -154,41 +143,41 @@ class _QuickTodoCardState extends State<QuickTodoCard> {
     final header = InkWell(
       borderRadius: BorderRadius.circular(12),
       onTap: hasNote ? () => todo.folded = !folded : null,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(4, 0, 0, 0),
-        child: Row(
-          children: [
-            Expanded(
-              child: Text(
-                'To do',
-                style: theme.textTheme.titleSmall?.copyWith(
-                  color: colors.onSurfaceVariant,
+      child: SizedBox(
+        height: 40,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'To do',
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
                 ),
               ),
-            ),
-            if (count != null)
-              Text(
-                count,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: colors.onSurfaceVariant,
+              if (count != null)
+                Text(
+                  count,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
                 ),
-              ),
-            if (hasNote) ...[
-              IconButton(
-                tooltip: 'Open as a note',
-                visualDensity: VisualDensity.compact,
-                icon: const Icon(Icons.open_in_full, size: 18),
-                onPressed: widget.onOpen,
-              ),
-              Icon(
-                folded ? Icons.expand_more : Icons.expand_less,
-                semanticLabel: folded ? 'Unfold' : 'Fold',
-                color: colors.onSurfaceVariant,
-              ),
-              const SizedBox(width: 8),
-            ] else
-              const SizedBox(height: 40),
-          ],
+              if (hasNote) ...[
+                const SizedBox(width: 8),
+                AnimatedRotation(
+                  turns: folded ? 0.5 : 0,
+                  duration: const Duration(milliseconds: 200),
+                  child: Icon(
+                    Icons.expand_less,
+                    semanticLabel: folded ? 'Unfold' : 'Fold',
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ],
+          ),
         ),
       ),
     );
@@ -196,29 +185,24 @@ class _QuickTodoCardState extends State<QuickTodoCard> {
     final body = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (_celebrating)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 4),
-            child: Row(
-              children: [
-                LeapingKancil(width: 88, onDone: _leapDone),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    'All done! Kancil is off to the cucumber patch.',
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: colors.onSurfaceVariant,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
         for (final item in shown)
-          _TaskRow(
+          AnimatedOpacity(
             key: ObjectKey(item),
-            item: item,
-            onChanged: (checked) => _toggle(item, checked),
+            opacity: _fading.contains(item) ? 0 : 1,
+            duration: QuickTodoCard.fade,
+            child: Dismissible(
+              key: ObjectKey(item),
+              onDismissed: (_) => _delete(item),
+              background: _swipeBackground(colors, Alignment.centerLeft),
+              secondaryBackground: _swipeBackground(
+                colors,
+                Alignment.centerRight,
+              ),
+              child: _TaskRow(
+                item: item,
+                onChanged: (checked) => _toggle(item, checked),
+              ),
+            ),
           ),
         Row(
           children: [
@@ -243,7 +227,7 @@ class _QuickTodoCardState extends State<QuickTodoCard> {
             ),
           ],
         ),
-        if (done > 0 && _lingering.isEmpty && !_celebrating)
+        if (done > 0 && _lingering.isEmpty)
           Align(
             alignment: Alignment.centerLeft,
             child: TextButton(
@@ -279,9 +263,19 @@ class _QuickTodoCardState extends State<QuickTodoCard> {
   }
 }
 
+Widget _swipeBackground(ColorScheme colors, Alignment alignment) => Container(
+  alignment: alignment,
+  padding: const EdgeInsets.symmetric(horizontal: 16),
+  decoration: BoxDecoration(
+    color: colors.errorContainer,
+    borderRadius: BorderRadius.circular(12),
+  ),
+  child: Icon(Icons.delete_outline, color: colors.onErrorContainer),
+);
+
 /// One task: a checkbox and its text, struck through once ticked.
 class _TaskRow extends StatelessWidget {
-  const _TaskRow({super.key, required this.item, required this.onChanged});
+  const _TaskRow({required this.item, required this.onChanged});
 
   final ChecklistItem item;
   final ValueChanged<bool> onChanged;

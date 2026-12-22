@@ -12,6 +12,8 @@ import '../storage/note_store.dart';
 import '../mascot/batik_background.dart';
 import '../mascot/kancil_mascot.dart';
 import '../mascot/fetch_note_overlay.dart';
+import '../mascot/sniffing_kancil.dart';
+import '../search/note_search.dart';
 import 'note_screen.dart';
 import '../mascot/wake_up_transition.dart';
 
@@ -48,6 +50,11 @@ class _NotesListScreenState extends State<NotesListScreen>
   final _restingKancil = GlobalKey();
   final _greetingKancil = GlobalKey();
 
+  /// Whether the search field shows in place of the title.
+  bool _searching = false;
+  final _query = TextEditingController();
+  final _searchFocus = FocusNode();
+
   @override
   void initState() {
     super.initState();
@@ -57,6 +64,8 @@ class _NotesListScreenState extends State<NotesListScreen>
   @override
   void dispose() {
     _gap.dispose();
+    _query.dispose();
+    _searchFocus.dispose();
     super.dispose();
   }
 
@@ -417,15 +426,139 @@ class _NotesListScreenState extends State<NotesListScreen>
     );
   }
 
+  void _startSearch() {
+    setState(() => _searching = true);
+    _searchFocus.requestFocus();
+  }
+
+  void _endSearch() {
+    _query.clear();
+    _searchFocus.unfocus();
+    setState(() => _searching = false);
+  }
+
+  PreferredSizeWidget _appBar(List<Note>? notes) {
+    if (!_searching) {
+      return AppBar(
+        title: const Text('Kancil'),
+        actions: [
+          if (notes != null && notes.isNotEmpty)
+            IconButton(
+              tooltip: 'Search notes',
+              icon: const Icon(Icons.search),
+              onPressed: _startSearch,
+            ),
+        ],
+      );
+    }
+    return AppBar(
+      leading: IconButton(
+        tooltip: 'Close search',
+        icon: const Icon(Icons.arrow_back),
+        onPressed: _endSearch,
+      ),
+      title: TextField(
+        key: const Key('search-field'),
+        controller: _query,
+        focusNode: _searchFocus,
+        autofocus: true,
+        textInputAction: TextInputAction.search,
+        decoration: const InputDecoration(
+          hintText: 'Search notes',
+          border: InputBorder.none,
+        ),
+        onChanged: (_) => setState(() {}),
+      ),
+      actions: [
+        if (_query.text.isNotEmpty)
+          IconButton(
+            tooltip: 'Clear search',
+            icon: const Icon(Icons.close),
+            onPressed: () {
+              _query.clear();
+              _searchFocus.requestFocus();
+              setState(() {});
+            },
+          ),
+      ],
+    );
+  }
+
+  /// The notes found for the search field's words: every note while it's
+  /// empty, and Kancil sniffing around when nothing matches.
+  Widget _searchBody(List<Note> notes) {
+    final shown = [
+      for (final n in notes)
+        if (!_isPending(n.id) && !_isInList(n.id)) n,
+    ];
+    final query = _query.text;
+    final Widget child;
+    final String state;
+    if (searchTerms(query).isEmpty) {
+      state = 'search-all';
+      child = ListView.separated(
+        padding: const EdgeInsets.only(bottom: 32),
+        itemCount: shown.length,
+        separatorBuilder: (_, _) => const Divider(height: 1),
+        itemBuilder: (context, i) => _NoteTile(
+          key: ValueKey(shown[i].id),
+          note: shown[i],
+          onTap: () => _open(shown[i]),
+        ),
+      );
+    } else {
+      final hits = searchNotes(shown, query);
+      if (hits.isEmpty) {
+        state = 'search-none';
+        child = _NoMatches(query: query.trim());
+      } else {
+        state = 'search-hits';
+        child = ListView.separated(
+          padding: const EdgeInsets.only(bottom: 32),
+          itemCount: hits.length + 1,
+          separatorBuilder: (_, i) =>
+              i == 0 ? const SizedBox.shrink() : const Divider(height: 1),
+          itemBuilder: (context, i) {
+            if (i == 0) return _HitCount(count: hits.length);
+            final hit = hits[i - 1];
+            return _SearchHitTile(
+              key: ValueKey(hit.note.id),
+              hit: hit,
+              onTap: () => _open(hit.note),
+            );
+          },
+        );
+      }
+    }
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 200),
+      child: KeyedSubtree(key: ValueKey(state), child: child),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final notes = _notes;
+    return PopScope(
+      canPop: !_searching,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _endSearch();
+      },
+      child: _scaffold(notes),
+    );
+  }
+
+  Widget _scaffold(List<Note>? notes) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Kancil')),
+      appBar: _appBar(notes),
       body: Stack(
         children: [
           const Positioned.fill(child: BatikBackground()),
-          Positioned.fill(child: _body(notes)),
+          Positioned.fill(
+            child: _searching && notes != null
+                ? _searchBody(notes)
+                : _body(notes),
+          ),
           Positioned.fill(
             child: FetchNoteOverlay(
               key: _fetch,
@@ -436,11 +569,13 @@ class _NotesListScreenState extends State<NotesListScreen>
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _open(Note.empty(), isNew: true),
-        icon: const Icon(Icons.add),
-        label: const Text('New note'),
-      ),
+      floatingActionButton: _searching
+          ? null
+          : FloatingActionButton.extended(
+              onPressed: () => _open(Note.empty(), isNew: true),
+              icon: const Icon(Icons.add),
+              label: const Text('New note'),
+            ),
     );
   }
 }
@@ -573,6 +708,123 @@ class _NoteTile extends StatelessWidget {
         style: Theme.of(context).textTheme.bodySmall,
       ),
       onTap: onTap,
+    );
+  }
+}
+
+/// How many notes a search found, above them.
+class _HitCount extends StatelessWidget {
+  const _HitCount({required this.count});
+
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+      child: Text(
+        count == 1 ? '1 note' : '$count notes',
+        style: theme.textTheme.labelLarge?.copyWith(
+          color: theme.colorScheme.onSurfaceVariant,
+        ),
+      ),
+    );
+  }
+}
+
+/// A note a search found: its title and the line with the words in it,
+/// with the words marked.
+class _SearchHitTile extends StatelessWidget {
+  const _SearchHitTile({super.key, required this.hit, required this.onTap});
+
+  final SearchHit hit;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final mark = TextStyle(
+      fontWeight: FontWeight.w700,
+      color: colors.onPrimaryContainer,
+      backgroundColor: colors.primaryContainer,
+    );
+    final note = hit.note;
+    final snippet = hit.snippet;
+    final preview = note.preview;
+    return ListTile(
+      title: Text.rich(
+        highlighted(note.displayTitle, hit.titleMatches, mark),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+      subtitle: snippet != null
+          ? Text.rich(
+              highlighted(snippet, hit.snippetMatches, mark),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            )
+          : preview.isEmpty
+          ? null
+          : Text(preview, maxLines: 2, overflow: TextOverflow.ellipsis),
+      trailing: Text(
+        formatShortDate(note.updated),
+        style: Theme.of(context).textTheme.bodySmall,
+      ),
+      onTap: onTap,
+    );
+  }
+}
+
+/// [text] with the parts in [ranges] drawn in [mark].
+TextSpan highlighted(String text, List<(int, int)> ranges, TextStyle mark) {
+  final spans = <TextSpan>[];
+  var at = 0;
+  for (final (start, end) in ranges) {
+    if (start < at || end > text.length) continue;
+    if (start > at) spans.add(TextSpan(text: text.substring(at, start)));
+    spans.add(TextSpan(text: text.substring(start, end), style: mark));
+    at = end;
+  }
+  if (at < text.length) spans.add(TextSpan(text: text.substring(at)));
+  return TextSpan(children: spans);
+}
+
+/// What a search that found nothing shows: Kancil sniffing around.
+class _NoMatches extends StatelessWidget {
+  const _NoMatches({required this.query});
+
+  final String query;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Align(
+      alignment: const Alignment(0, -0.4),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const SniffingKancil(width: 260),
+            const SizedBox(height: 24),
+            Text(
+              'No notes match “$query”',
+              style: theme.textTheme.titleLarge,
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Kancil sniffed through every title, paragraph, checklist '
+              'and table, but found nothing.',
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+              textAlign: TextAlign.center,
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

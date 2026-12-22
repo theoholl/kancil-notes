@@ -16,6 +16,7 @@ JSON file on your device.
   <img src="docs/screenshots/image-block.png" width="200" alt="An image block with three thumbnails and +2, being edited">
   <img src="docs/screenshots/table.png" width="200" alt="A table being edited, with the table bar above the keyboard">
   <img src="docs/screenshots/image-viewer.png" width="200" alt="The third of five pictures shown full screen">
+  <img src="docs/screenshots/search.png" width="200" alt="Searching for palm sugar, with the words marked in three notes">
 </p>
 
 ## What works today
@@ -59,9 +60,15 @@ JSON file on your device.
   block's slim handle on the left to drag it. While you edit a block, the
   title bar shows add (a text, checklist, image or table block below), move
   up, move down, delete and done for that block. New blocks get the cursor right away
+- Search across notes: the search button above the list finds notes by
+  their titles, text, checklist items, picture captions and table cells.
+  Case and accents don't matter, and every word you type has to be in the
+  note. Notes with the words in their title come first, and the words are
+  marked in each result. When nothing matches, Kancil sniffs around for it
+  (standing still, nose down, with reduced motion)
 - Automatic saving, one JSON file per note
 
-Next on the plan: bullet points, search and tags.
+Next on the plan: bullet points and tags.
 
 ## App icon
 
@@ -151,6 +158,7 @@ lib/
   models/                    Note and Block, and their JSON form
   storage/                   where notes are kept: files or the browser
   editing/                   NoteEditor: block changes and saving
+  search/                    finding notes by their words
   screens/                   notes list and note screen
   widgets/blocks/            one editor per block type, the block tile,
                              the formatting and table bars, and the

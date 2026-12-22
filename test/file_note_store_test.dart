@@ -48,9 +48,25 @@ void main() {
     await store.save(Note(id: 'new', title: 'New', updated: DateTime(2026)));
     File('${dir.path}/notes/broken.json').writeAsStringSync('{oops');
     File('${dir.path}/notes/readme.txt').writeAsStringSync('not a note');
+    // Valid JSON, but a title of the wrong type: still listed.
+    File('${dir.path}/notes/odd.json')
+        .writeAsStringSync('{"title": 5, "updated": "2010-01-01T00:00:00Z"}');
 
     final notes = await store.listNotes();
-    expect(notes.map((n) => n.id), ['new', 'old']);
+    expect(notes.map((n) => n.id), ['new', 'old', 'odd']);
+  });
+
+  test('saves that overlap each write their own temporary file', () async {
+    final note = Note(id: 'busy', title: 'One');
+    final first = store.save(note);
+    note.title = 'Two';
+    final second = store.save(note);
+    await Future.wait([first, second]);
+    expect((await store.load('busy'))!.title, 'Two');
+    final leftovers = dir
+        .listSync(recursive: true)
+        .where((e) => e.path.endsWith('.tmp'));
+    expect(leftovers, isEmpty);
   });
 
   test('delete removes the file', () async {

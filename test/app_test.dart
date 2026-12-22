@@ -63,6 +63,25 @@ void main() {
     );
   });
 
+  testWidgets('a note from a newer Kancil says its changes are not saved', (
+    tester,
+  ) async {
+    final store = MemoryNoteStore();
+    store.files['future'] =
+        '{"version": ${Note.formatVersion + 1}, "title": "From the future",'
+        ' "blocks": [{"type": "text", "text": "hi"}]}';
+    final before = store.files['future'];
+    await tester.pumpWidget(KancilApp(store: store));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('From the future'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('saved by a newer version'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('note-title')), 'Changed');
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(store.files['future'], before);
+  });
+
   group('back on the list', () {
     late MemoryNoteStore store;
 

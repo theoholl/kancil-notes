@@ -229,4 +229,46 @@ void main() {
       expect(ids.every((id) => RegExp(r'^[0-9a-z-]+$').hasMatch(id)), isTrue);
     });
   });
+
+  group('damaged and newer files', () {
+    test('a field of the wrong type is ignored, not fatal', () async {
+      final note = decodeNote('n', '''
+        { "title": 5, "created": 7, "blocks": [
+          { "type": "text", "text": ["no"] },
+          { "type": "checklist", "items": [{ "text": 3, "checked": true }] },
+          { "type": "image", "caption": false,
+            "images": [{ "file": "images/a.jpg", "width": "100" }] } ] }''')!;
+      expect(note.title, '');
+      expect((note.blocks[0] as TextBlock).text, '');
+      expect((note.blocks[1] as ChecklistBlock).items.single.text, '');
+      final image = note.blocks[2] as ImageBlock;
+      expect(image.caption, '');
+      expect(image.images.single.width, isNull);
+    });
+
+    test('a file that still cannot be read is skipped', () {
+      expect(decodeNote('n', '{"blocks": "nope"}'), isNotNull);
+      expect(decodeNote('n', '[1, 2]'), isNull);
+      expect(decodeNote('n', '{ not json'), isNull);
+    });
+
+    test('keeps top-level fields it does not know', () {
+      final note = decodeNote(
+        'n',
+        '{"version": 1, "title": "t", "tags": ["home"], "blocks": []}',
+      )!;
+      final json = jsonDecode(encodeNote(note)) as Map<String, dynamic>;
+      expect(json['tags'], ['home']);
+      expect(json['version'], Note.formatVersion);
+    });
+
+    test('knows a note from a newer format version', () {
+      expect(decodeNote('n', '{"blocks": []}')!.isFromNewerVersion, isFalse);
+      final newer = decodeNote(
+        'n',
+        '{"version": ${Note.formatVersion + 1}, "blocks": []}',
+      )!;
+      expect(newer.isFromNewerVersion, isTrue);
+    });
+  });
 }

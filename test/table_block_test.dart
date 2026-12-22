@@ -281,6 +281,52 @@ void main() {
         ]);
       });
 
+      testWidgets('undo fits a column back after a row was added', (
+        tester,
+      ) async {
+        await editCell(tester, 1);
+        await tester.tap(find.byKey(const Key('table-delete-column')));
+        await tester.pumpAndSettle();
+        // Next on the last cell adds a row while the Undo bar shows.
+        await tester.tap(cells().at(1));
+        await tester.pumpAndSettle();
+        await tester.testTextInput.receiveAction(TextInputAction.next);
+        await tester.pumpAndSettle();
+        expect(cells(), findsNWidgets(3));
+
+        await tester.tap(find.text('Undo'));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(cells(), findsNWidgets(6));
+        expect(cellText(tester, 1), 'Qty');
+        expect(cellText(tester, 3), '1 l');
+        expect(cellText(tester, 5), '');
+        await waitForSave(tester);
+        expect(savedBlock(store, 'n1', 1)['rows'], [
+          ['Item', 'Qty'],
+          ['Milk', '1 l'],
+          ['', ''],
+        ]);
+      });
+
+      testWidgets('undo fits a row back after a column was deleted', (
+        tester,
+      ) async {
+        await editCell(tester, 3);
+        await tester.tap(find.byKey(const Key('table-delete-row')));
+        await tester.pumpAndSettle();
+        final table = note.blocks[1] as TableBlock;
+        // Changed behind the bar's back, as a later edit could.
+        table.removeColumn(1);
+        await tester.tap(find.text('Undo'));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(table.rows, [
+          ['Item'],
+          ['Milk'],
+        ]);
+      });
+
       testWidgets('deletes a row and a column, with undo', (tester) async {
         await editCell(tester, 3);
         await tester.tap(find.byKey(const Key('table-delete-row')));

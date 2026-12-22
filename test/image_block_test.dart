@@ -596,6 +596,38 @@ void main() {
       expect(find.byType(Image), findsNWidgets(3));
     });
 
+    testWidgets('closing the note takes its Undo bar away', (tester) async {
+      note.blocks.add(await blockWithPictures(store, 3));
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => NoteScreen(store: store, note: note),
+                ),
+              ),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('image-block-picture-1')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('remove-picture')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('close-image-viewer')));
+      await tester.pumpAndSettle();
+      // Still there while the note is open.
+      expect(find.text('Undo'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      // Undo now would change a note that is no longer being edited.
+      expect(find.text('Undo'), findsNothing);
+    });
+
     testWidgets('a missing picture says so', (tester) async {
       note.blocks.add(ImageBlock(images: [ImageItem(file: 'images/gone.jpg')]));
       await openNote(tester);

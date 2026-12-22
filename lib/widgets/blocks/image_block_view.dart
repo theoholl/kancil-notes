@@ -2,8 +2,11 @@
 // Copyright (C) 2026 The Kancil authors.
 // Licensed under the GNU General Public License version 3. See LICENSE.
 
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart' show Drag;
+import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -169,15 +172,19 @@ class ImageBytesCache {
   }
 }
 
-/// Shows an image block: its pictures, and a caption field under them.
+/// Shows an image block: its pictures, and its caption under them when it
+/// has one.
 ///
-/// One picture is shown at the note's width. Two or three are a row of
-/// square thumbnails; with more, the third thumbnail is dimmed and says how
-/// many more there are. Tap a picture to see it full screen, where one can
-/// swipe through them all and zoom.
+/// One picture is shown at the note's width. Two share the width as square
+/// halves. Three or more are a row of square thirds; with more than three,
+/// the third thumbnail is dimmed and says how many more there are. Tap a
+/// picture to see it full screen, where one can swipe through them all and
+/// zoom.
 ///
-/// Tapping the caption makes the block the one being edited, so that it
-/// can be moved or deleted, or get more pictures, from the title bar.
+/// Press and hold a picture, or tap the caption, to make the block the one
+/// being edited, so that it can be moved or deleted, get more pictures or
+/// a caption, from the title bar. The caption field shows only when there
+/// is a caption, or when [editCaption] asks for one.
 class ImageBlockView extends StatefulWidget {
   const ImageBlockView({
     super.key,
@@ -186,6 +193,7 @@ class ImageBlockView extends StatefulWidget {
     required this.onChanged,
     this.onDelete,
     this.onAddImages,
+    this.editCaption = false,
   });
 
   final ImageBlock block;
@@ -198,12 +206,19 @@ class ImageBlockView extends StatefulWidget {
   /// Asks for more pictures for this block, from the viewer.
   final Future<void> Function()? onAddImages;
 
+  /// Shows the caption field, even when empty, and puts the cursor in it.
+  final bool editCaption;
+
   /// A single picture is no taller than this in the note, so one tall photo
   /// does not fill the whole screen.
   static const maxHeight = 420.0;
 
   /// How many thumbnails fit in the row.
   static const maxThumbnails = 3;
+
+  /// How many thumbnails share the row for [count] pictures: two pictures
+  /// take half the width each, more take a third.
+  static int columnsFor(int count) => count == 2 ? 2 : maxThumbnails;
 
   /// Space between thumbnails.
   static const gap = 4.0;
@@ -216,6 +231,45 @@ class _ImageBlockViewState extends State<ImageBlockView> {
   late final TextEditingController _caption = TextEditingController(
     text: widget.block.caption,
   );
+  final FocusNode _captionFocus = FocusNode(debugLabel: 'image caption');
+
+  /// Takes focus when a picture is held, so the block becomes the one
+  /// being edited even though it has no text field to tap.
+  final FocusNode _selectFocus = FocusNode(debugLabel: 'image block');
+
+  @override
+  void initState() {
+    super.initState();
+    _captionFocus.addListener(_captionFocusChanged);
+    if (widget.editCaption) _focusCaptionSoon();
+  }
+
+  @override
+  void didUpdateWidget(ImageBlockView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.editCaption && !oldWidget.editCaption) _focusCaptionSoon();
+  }
+
+  /// The field appears in this frame; focus it once it is built.
+  void _focusCaptionSoon() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _caption.selection = TextSelection.collapsed(
+        offset: _caption.text.length,
+      );
+      _captionFocus.requestFocus();
+    });
+  }
+
+  /// An empty caption field goes away once it is left.
+  void _captionFocusChanged() {
+    if (!_captionFocus.hasFocus) setState(() {});
+  }
+
+  void _select() {
+    unawaited(HapticFeedback.selectionClick());
+    _selectFocus.requestFocus();
+  }
 
   /// Reads a picture through [ImageBytesCache].
   Future<Uint8List?> _load(String file) =>
@@ -224,6 +278,8 @@ class _ImageBlockViewState extends State<ImageBlockView> {
   @override
   void dispose() {
     _caption.dispose();
+    _captionFocus.dispose();
+    _selectFocus.dispose();
     super.dispose();
   }
 
@@ -267,35 +323,56 @@ class _ImageBlockViewState extends State<ImageBlockView> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final images = widget.block.images;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        // Lines the pictures up with the text of text blocks.
-        const SizedBox(height: 8),
-        if (images.length == 1)
-          _single(theme, images.single)
-        else
-          _row(theme, images),
-        TextField(
-          key: const Key('image-caption'),
-          controller: _caption,
-          maxLines: null,
-          textCapitalization: TextCapitalization.sentences,
-          style: theme.textTheme.bodyMedium?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
-          decoration: const InputDecoration(
-            hintText: 'Add a caption',
-            border: InputBorder.none,
-            isDense: true,
-            contentPadding: EdgeInsets.symmetric(vertical: 10),
-          ),
-          onChanged: (value) {
-            widget.block.caption = value;
-            widget.onChanged();
-          },
+    final showCaption =
+        widget.editCaption ||
+        _captionFocus.hasFocus ||
+        widget.block.caption.trim().isNotEmpty;
+    return TapRegion(
+      // Tapping anywhere else ends the selection, as it would for a text
+      // field; the title bar's buttons are in the same group, so they do
+      // not.
+      groupId: EditableText,
+      onTapOutside: (_) {
+        if (_selectFocus.hasFocus) _selectFocus.unfocus();
+      },
+      child: Focus(
+        focusNode: _selectFocus,
+        skipTraversal: true,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // Lines the pictures up with the text of text blocks.
+            const SizedBox(height: 8),
+            if (images.length == 1)
+              _single(theme, images.single)
+            else
+              _row(theme, images),
+            if (showCaption)
+              TextField(
+                key: const Key('image-caption'),
+                controller: _caption,
+                focusNode: _captionFocus,
+                maxLines: null,
+                textCapitalization: TextCapitalization.sentences,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+                decoration: const InputDecoration(
+                  hintText: 'Add a caption',
+                  border: InputBorder.none,
+                  isDense: true,
+                  contentPadding: EdgeInsets.symmetric(vertical: 10),
+                ),
+                onChanged: (value) {
+                  widget.block.caption = value;
+                  widget.onChanged();
+                },
+              )
+            else
+              const SizedBox(height: 8),
+          ],
         ),
-      ],
+      ),
     );
   }
 
@@ -347,10 +424,10 @@ class _ImageBlockViewState extends State<ImageBlockView> {
     final more = images.length - shown;
     return LayoutBuilder(
       builder: (context, constraints) {
+        final columns = ImageBlockView.columnsFor(images.length);
         final side =
-            (constraints.maxWidth -
-                ImageBlockView.gap * (ImageBlockView.maxThumbnails - 1)) /
-            ImageBlockView.maxThumbnails;
+            (constraints.maxWidth - ImageBlockView.gap * (columns - 1)) /
+            columns;
         final pixels = (side * MediaQuery.devicePixelRatioOf(context)).round();
         return Row(
           children: [
@@ -462,6 +539,7 @@ class _ImageBlockViewState extends State<ImageBlockView> {
       child: GestureDetector(
         key: Key('image-block-picture-$index'),
         onTap: () => _openViewer(index),
+        onLongPress: _select,
         child: child,
       ),
     );

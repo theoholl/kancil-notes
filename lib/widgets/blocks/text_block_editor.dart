@@ -109,12 +109,7 @@ class _TextBlockEditorState extends State<TextBlockEditor> {
         style: theme.textTheme.bodyLarge,
         decoration: InputDecoration(
           hintText: 'Write something…',
-          filled: true,
-          fillColor: theme.colorScheme.surfaceContainerLow,
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(8),
-            borderSide: BorderSide.none,
-          ),
+          border: InputBorder.none,
           contentPadding: const EdgeInsets.symmetric(
             horizontal: 12,
             vertical: 12,

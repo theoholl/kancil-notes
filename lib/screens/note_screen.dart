@@ -13,13 +13,16 @@ import 'package:material_ui/material_ui.dart'
 import '../widgets/reorder/reorderable_list.dart';
 
 import '../editing/note_editor.dart';
+import '../mascot/batik_background.dart';
 import '../models/block.dart';
 import '../models/note.dart';
 import '../storage/note_store.dart';
+import 'notes_list_screen.dart' show formatShortDate;
 import '../widgets/blocks/block_kind.dart';
 import '../widgets/blocks/block_tile.dart';
 import '../widgets/blocks/formatting_bar.dart';
 import '../widgets/blocks/image_block_view.dart';
+import '../widgets/blocks/lifted.dart';
 import '../widgets/blocks/note_editing_scope.dart';
 import '../widgets/blocks/table_block_editor.dart';
 import '../widgets/blocks/styled_text_controller.dart';
@@ -89,6 +92,9 @@ class _NoteScreenState extends State<NoteScreen> {
 
   /// The block that holds keyboard focus right now, if any.
   String? _focusedBlockId;
+
+  /// The image block whose caption field was asked for from the title bar.
+  String? _captionBlockId;
 
   /// The text block being edited, for the bold, italic and link buttons.
   final ValueNotifier<StyledTextController?> _formatTarget = ValueNotifier(
@@ -272,6 +278,14 @@ class _NoteScreenState extends State<NoteScreen> {
     } else if (_activeBlockId == block.id && !_keepActiveBlock) {
       setState(() => _activeBlockId = null);
     }
+    if (!focused && _captionBlockId == block.id && !_keepActiveBlock) {
+      setState(() => _captionBlockId = null);
+    }
+  }
+
+  /// Shows the caption field of [block] and puts the cursor in it.
+  void _editCaption(ImageBlock block) {
+    setState(() => _captionBlockId = block.id);
   }
 
   Block? get _activeBlock => _editor.blockById(_activeBlockId);
@@ -390,15 +404,25 @@ class _NoteScreenState extends State<NoteScreen> {
     final active = _activeBlock;
     if (active == null) {
       return [
-        IconButton(
+        IconButton.filledTonal(
           tooltip: 'Delete note',
+          style: _roundButtonStyle(),
           icon: const Icon(Icons.delete_outline),
           onPressed: _deleteNote,
         ),
+        const SizedBox(width: 8),
       ];
     }
     final index = _note.blocks.indexOf(active);
     return [
+      if (active is ImageBlock)
+        IconButton(
+          tooltip: active.caption.trim().isEmpty
+              ? 'Add caption'
+              : 'Edit caption',
+          icon: const Icon(Icons.subtitles_outlined),
+          onPressed: () => _editCaption(active),
+        ),
       if (active is ImageBlock)
         IconButton(
           tooltip: 'Add pictures',
@@ -447,27 +471,52 @@ class _NoteScreenState extends State<NoteScreen> {
     Navigator.of(context).pop(true);
   }
 
-  /// Lifts the block being dragged with a soft shadow.
-  Widget _dragProxy(Widget child, int index, Animation<double> animation) {
-    return AnimatedBuilder(
-      animation: animation,
-      builder: (context, child) => Material(
-        elevation: Curves.easeInOut.transform(animation.value) * 4,
-        color: Colors.transparent,
-        shadowColor: Theme.of(context).colorScheme.shadow,
-        borderRadius: BorderRadius.circular(8),
-        child: child,
-      ),
-      child: child,
+  /// The round, tinted buttons beside the title bar while nothing is being
+  /// edited, like the search button on the home screen's greeting.
+  ButtonStyle _roundButtonStyle() {
+    final colors = Theme.of(context).colorScheme;
+    return IconButton.styleFrom(
+      backgroundColor: colors.surfaceContainerHigh,
+      foregroundColor: colors.onSurface,
     );
   }
+
+  /// "Edited today, 14:05", or "Edited 3 Mar" on another day.
+  String _editedLabel() {
+    final updated = _note.updated;
+    final now = DateTime.now();
+    final today =
+        updated.year == now.year &&
+        updated.month == now.month &&
+        updated.day == now.day;
+    final date = formatShortDate(updated, now: now);
+    return today ? 'Edited today, $date' : 'Edited $date';
+  }
+
+  /// A light tap of the vibration motor as a block lifts, so the pickup
+  /// is felt as well as seen.
+  void _dragStarted(int index) => unawaited(HapticFeedback.lightImpact());
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final blocks = _note.blocks;
+    final colors = theme.colorScheme;
     final scaffold = Scaffold(
       appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        surfaceTintColor: Colors.transparent,
+        scrolledUnderElevation: 0,
+        leading: _activeBlock == null
+            ? Center(
+                child: IconButton.filledTonal(
+                  tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+                  style: _roundButtonStyle(),
+                  icon: const Icon(Icons.arrow_back),
+                  onPressed: () => Navigator.of(context).maybePop(),
+                ),
+              )
+            : null,
         // Tapping these must not count as tapping outside the text field,
         // which would end editing before the button acts.
         actions: [
@@ -479,27 +528,47 @@ class _NoteScreenState extends State<NoteScreen> {
           ),
         ],
       ),
-      body: Column(
+      body: Stack(
         children: [
-          if (!_editor.canSave) const _NewerVersionBanner(),
-          Expanded(child: _blockList(theme, blocks)),
-          // Sits right above the keyboard while a table is edited.
-          ValueListenableBuilder(
-            valueListenable: _tableTarget,
-            builder: (context, editing, _) => editing == null
-                ? const SizedBox.shrink()
-                : TableBar(editing: editing),
-          ),
-          // Sits right above the keyboard while a text block is edited.
-          ValueListenableBuilder(
-            valueListenable: _formatTarget,
-            builder: (context, controller, _) => controller == null
-                ? const SizedBox.shrink()
-                : FormattingBar(
-                    controller: controller,
-                    onEditLink: () => _editLink(controller),
-                    onOpenLink: _openLink,
+          const Positioned.fill(child: BatikBackground()),
+          Column(
+            children: [
+              if (!_editor.canSave) const _NewerVersionBanner(),
+              Expanded(
+                // The note is one sheet of paper, like the note tiles on
+                // the home screen, with the batik showing at its edges.
+                child: Container(
+                  key: const Key('note-sheet'),
+                  margin: const EdgeInsets.fromLTRB(8, 4, 8, 0),
+                  clipBehavior: Clip.antiAlias,
+                  decoration: BoxDecoration(
+                    color: colors.surfaceContainerLowest,
+                    borderRadius: const BorderRadius.vertical(
+                      top: Radius.circular(24),
+                    ),
                   ),
+                  child: _blockList(theme, blocks),
+                ),
+              ),
+              // Sits right above the keyboard while a table is edited.
+              ValueListenableBuilder(
+                valueListenable: _tableTarget,
+                builder: (context, editing, _) => editing == null
+                    ? const SizedBox.shrink()
+                    : TableBar(editing: editing),
+              ),
+              // Sits right above the keyboard while a text block is edited.
+              ValueListenableBuilder(
+                valueListenable: _formatTarget,
+                builder: (context, controller, _) => controller == null
+                    ? const SizedBox.shrink()
+                    : FormattingBar(
+                        controller: controller,
+                        onEditLink: () => _editLink(controller),
+                        onOpenLink: _openLink,
+                      ),
+              ),
+            ],
           ),
         ],
       ),
@@ -518,33 +587,68 @@ class _NoteScreenState extends State<NoteScreen> {
     );
   }
 
+  /// Lifts the block being dragged on a soft, warm glow.
+  Widget _dragProxy(Widget child, int index, Animation<double> animation) {
+    return AnimatedBuilder(
+      animation: animation,
+      builder: (context, child) {
+        final t = Curves.easeOut.transform(animation.value);
+        return Transform.scale(
+          scale: 1 + 0.02 * t,
+          child: DecoratedBox(
+            decoration: liftedDecoration(context, t),
+            child: Material(type: MaterialType.transparency, child: child),
+          ),
+        );
+      },
+      child: child,
+    );
+  }
+
   Widget _blockList(ThemeData theme, List<Block> blocks) {
+    // Text starts this far in from the sheet's left edge: the handle's
+    // column, then the text blocks' own padding.
+    const textInset = BlockTile.handleWidth + 12;
     return CustomScrollView(
       slivers: [
         SliverPadding(
-          padding: const EdgeInsets.fromLTRB(4, 0, 16, 0),
+          padding: const EdgeInsets.fromLTRB(textInset, 20, 20, 8),
           sliver: SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(44, 8, 0, 8),
-              child: TextField(
-                key: const Key('note-title'),
-                controller: _title,
-                style: theme.textTheme.headlineSmall,
-                textCapitalization: TextCapitalization.sentences,
-                decoration: const InputDecoration(
-                  hintText: 'Title',
-                  border: InputBorder.none,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  _editedLabel(),
+                  key: const Key('note-edited'),
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    color: theme.colorScheme.primary,
+                    fontWeight: FontWeight.w400,
+                  ),
                 ),
-                onChanged: _editor.setTitle,
-              ),
+                TextField(
+                  key: const Key('note-title'),
+                  controller: _title,
+                  style: theme.textTheme.headlineMedium,
+                  maxLines: null,
+                  textCapitalization: TextCapitalization.sentences,
+                  decoration: const InputDecoration(
+                    hintText: 'Title',
+                    border: InputBorder.none,
+                    isDense: true,
+                    contentPadding: EdgeInsets.symmetric(vertical: 6),
+                  ),
+                  onChanged: _editor.setTitle,
+                ),
+              ],
             ),
           ),
         ),
         SliverPadding(
-          padding: const EdgeInsets.fromLTRB(4, 0, 16, 0),
+          padding: const EdgeInsets.fromLTRB(0, 0, 8, 0),
           sliver: SliverReorderableList(
             itemCount: blocks.length,
             onReorderItem: _editor.moveBlock,
+            onReorderStart: _dragStarted,
             proxyDecorator: _dragProxy,
             itemBuilder: (context, i) {
               final block = blocks[i];
@@ -554,6 +658,7 @@ class _NoteScreenState extends State<NoteScreen> {
                 index: i,
                 autofocus: block.id == _focusBlockId,
                 active: block.id == _activeBlockId,
+                editCaption: block.id == _captionBlockId,
                 onChanged: _editor.changed,
                 onDelete: () => _deleteBlock(block),
                 onAddImages: block is ImageBlock
@@ -565,26 +670,60 @@ class _NoteScreenState extends State<NoteScreen> {
           ),
         ),
         SliverPadding(
-          padding: const EdgeInsets.fromLTRB(4, 0, 16, 120),
+          padding: const EdgeInsets.fromLTRB(textInset, 0, 12, 160),
           sliver: SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(28, 0, 0, 0),
-              child: Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (final kind in BlockKind.values)
-                    OutlinedButton.icon(
-                      key: Key('add-${kind.name}-block'),
-                      onPressed: () => _addBlock(kind),
-                      icon: Icon(kind.icon),
-                      label: Text(kind.label),
-                    ),
-                ],
+            child: _KeepWriting(onAdd: (kind) => _addBlock(kind)),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// The end of a note: "Keep writing…" adds a text block, and three small
+/// buttons add a checklist, pictures or a table.
+class _KeepWriting extends StatelessWidget {
+  const _KeepWriting({required this.onAdd});
+
+  final ValueChanged<BlockKind> onAdd;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Row(
+      children: [
+        Expanded(
+          child: Semantics(
+            button: true,
+            label: 'Keep writing',
+            hint: 'Adds a text block',
+            excludeSemantics: true,
+            child: InkWell(
+              key: Key('add-${BlockKind.text.name}-block'),
+              borderRadius: BorderRadius.circular(12),
+              onTap: () => onAdd(BlockKind.text),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                child: Text(
+                  'Keep writing…',
+                  style: theme.textTheme.bodyLarge?.copyWith(
+                    color: colors.onSurfaceVariant.withValues(alpha: 0.7),
+                  ),
+                ),
               ),
             ),
           ),
         ),
+        for (final kind in BlockKind.values)
+          if (kind != BlockKind.text)
+            IconButton(
+              key: Key('add-${kind.name}-block'),
+              tooltip: 'Add ${kind.addLabel}',
+              color: colors.primary,
+              icon: Icon(kind.addIcon),
+              onPressed: () => onAdd(kind),
+            ),
       ],
     );
   }

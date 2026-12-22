@@ -5,13 +5,16 @@ import 'package:kancil/main.dart';
 import 'package:kancil/models/block.dart';
 import 'package:kancil/models/note.dart';
 import 'package:kancil/screens/note_screen.dart';
+import 'package:kancil/widgets/blocks/block_kind.dart';
 import 'package:kancil/screens/notes_list_screen.dart';
-import 'package:kancil/screens/wake_up_transition.dart';
-import 'package:kancil/storage/note_store.dart';
-import 'package:kancil/widgets/checklist_block_editor.dart';
-import 'package:kancil/widgets/kancil_mascot.dart';
-import 'package:kancil/widgets/text_block_editor.dart';
-import 'package:kancil/widgets/styled_text_controller.dart';
+import 'package:kancil/mascot/wake_up_transition.dart';
+
+import 'support/memory_note_store.dart';
+
+import 'package:kancil/widgets/blocks/checklist_block_editor.dart';
+import 'package:kancil/mascot/kancil_mascot.dart';
+import 'package:kancil/widgets/blocks/text_block_editor.dart';
+import 'package:kancil/widgets/blocks/styled_text_controller.dart';
 import 'package:kancil/models/inline_styles.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -58,6 +61,25 @@ void main() {
       tester.widget<KancilMascot>(find.byType(KancilMascot)).pose,
       KancilPose.resting,
     );
+  });
+
+  testWidgets('a note from a newer Kancil says its changes are not saved', (
+    tester,
+  ) async {
+    final store = MemoryNoteStore();
+    store.files['future'] =
+        '{"version": ${Note.formatVersion + 1}, "title": "From the future",'
+        ' "blocks": [{"type": "text", "text": "hi"}]}';
+    final before = store.files['future'];
+    await tester.pumpWidget(KancilApp(store: store));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('From the future'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('saved by a newer version'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('note-title')), 'Changed');
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(store.files['future'], before);
   });
 
   group('back on the list', () {

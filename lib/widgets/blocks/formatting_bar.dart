@@ -1,7 +1,11 @@
+// Kancil, a free and open source note app.
+// Copyright (C) 2026 The Kancil authors.
+// Licensed under the GNU General Public License version 3. See LICENSE.
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../models/inline_styles.dart';
+import '../../models/inline_styles.dart';
 import 'styled_text_controller.dart';
 
 /// Bold, italic and link buttons for the text block being edited. When the

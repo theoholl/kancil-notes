@@ -8,7 +8,7 @@ import 'dart:ui' show lerpDouble;
 
 import 'package:material_ui/material_ui.dart';
 
-import '../widgets/kancil_mascot.dart';
+import 'kancil_mascot.dart';
 
 /// Kancil fetching a deleted note, painted over the list.
 ///
@@ -47,7 +47,9 @@ class FetchNoteOverlayState extends State<FetchNoteOverlay>
   Future<void> bringBack(Rect tile, {VoidCallback? onRise}) {
     final from = _show?.frameAt(_time) ?? _Frame.offStage(_size);
     final unfolded = Completer<void>();
-    _play(_Show.bringBack(from, tile, _size), onUnfolded: unfolded.complete);
+    unawaited(
+      _play(_Show.bringBack(from, tile, _size), onUnfolded: unfolded.complete),
+    );
     _onRise = onRise;
     return unfolded.future;
   }

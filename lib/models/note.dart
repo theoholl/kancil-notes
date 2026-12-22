@@ -1,3 +1,7 @@
+// Kancil, a free and open source note app.
+// Copyright (C) 2026 The Kancil authors.
+// Licensed under the GNU General Public License version 3. See LICENSE.
+
 import 'block.dart';
 
 /// A note: a title and an ordered list of blocks, saved as one JSON file.
@@ -8,7 +12,10 @@ class Note {
     List<Block>? blocks,
     DateTime? created,
     DateTime? updated,
-  }) : blocks = blocks ?? <Block>[],
+    this.fileVersion = formatVersion,
+    Map<String, dynamic>? extra,
+  }) : extra = extra ?? <String, dynamic>{},
+       blocks = blocks ?? <Block>[],
        created = created ?? DateTime.now(),
        updated = updated ?? created ?? DateTime.now();
 
@@ -26,38 +33,22 @@ class Note {
   final DateTime created;
   DateTime updated;
 
+  /// The format version the note's file was written with.
+  final int fileVersion;
+
+  /// Whether the file comes from a newer Kancil whose format this version
+  /// may misread. Such a note is shown, but changes to it are not saved.
+  bool get isFromNewerVersion => fileVersion > formatVersion;
+
+  /// Top-level fields this version does not understand. They are written
+  /// back unchanged.
+  final Map<String, dynamic> extra;
+
   /// True when the note has no title and no text worth keeping.
-  bool get isBlank =>
-      title.trim().isEmpty &&
-      blocks.every(
-        (b) =>
-            (b is TextBlock && b.isEmpty) ||
-            (b is ChecklistBlock && b.isEmpty) ||
-            (b is TableBlock && b.isEmpty),
-      );
+  bool get isBlank => title.trim().isEmpty && blocks.every((b) => b.isEmpty);
 
   /// The text of every block, line by line, for titles and previews.
-  Iterable<String> get _lines sync* {
-    for (final b in blocks) {
-      switch (b) {
-        case TextBlock():
-          yield* b.text.split('\n');
-        case ChecklistBlock():
-          for (final item in b.items) {
-            yield item.text;
-          }
-        case TableBlock():
-          for (final row in b.rows) {
-            final text = row.where((c) => c.trim().isNotEmpty).join(' · ');
-            if (text.isNotEmpty) yield text;
-          }
-        case ImageBlock():
-          if (b.caption.trim().isNotEmpty) yield b.caption;
-        case UnknownBlock():
-          break;
-      }
-    }
-  }
+  Iterable<String> get _lines => blocks.expand((b) => b.previewLines);
 
   /// The title, or else the first line of text, for the notes list.
   String get displayTitle {
@@ -76,24 +67,9 @@ class Note {
     return lines.join(' ').replaceAll(RegExp(r'\s+'), ' ');
   }
 
-  /// Inserts an empty text block at [index] (the end by default).
-  TextBlock insertTextBlock([int? index]) {
-    final block = TextBlock();
-    blocks.insert(index ?? blocks.length, block);
-    return block;
-  }
-
-  /// Inserts a checklist with one empty item at [index] (the end by default).
-  ChecklistBlock insertChecklistBlock([int? index]) {
-    final block = ChecklistBlock();
-    blocks.insert(index ?? blocks.length, block);
-    return block;
-  }
-
-  /// Inserts an empty table at [index] (the end by default).
-  TableBlock insertTableBlock([int? index]) {
-    final block = TableBlock.empty();
-    blocks.insert(index ?? blocks.length, block);
+  /// Inserts [block] at [index] (the end by default) and returns it.
+  T insertBlock<T extends Block>(T block, [int? index]) {
+    blocks.insert((index ?? blocks.length).clamp(0, blocks.length), block);
     return block;
   }
 
@@ -116,6 +92,7 @@ class Note {
   }
 
   Map<String, dynamic> toJson() => {
+    ...extra,
     'version': formatVersion,
     'title': title,
     'created': created.toUtc().toIso8601String(),
@@ -123,13 +100,29 @@ class Note {
     'blocks': [for (final b in blocks) b.toJson()],
   };
 
+  static const _knownFields = {
+    'version',
+    'title',
+    'created',
+    'updated',
+    'blocks',
+  };
+
   factory Note.fromJson(String id, Map<String, dynamic> json) {
     final rawBlocks = json['blocks'];
+    final version = json['version'];
+    DateTime? date(Object? value) =>
+        value is String ? DateTime.tryParse(value)?.toLocal() : null;
     return Note(
       id: id,
-      title: json['title'] as String? ?? '',
-      created: DateTime.tryParse(json['created'] as String? ?? '')?.toLocal(),
-      updated: DateTime.tryParse(json['updated'] as String? ?? '')?.toLocal(),
+      title: stringField(json['title']),
+      created: date(json['created']),
+      updated: date(json['updated']),
+      fileVersion: version is int ? version : formatVersion,
+      extra: {
+        for (final e in json.entries)
+          if (!_knownFields.contains(e.key)) e.key: e.value,
+      },
       blocks: [
         if (rawBlocks is List)
           for (final b in rawBlocks)

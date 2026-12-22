@@ -5,8 +5,8 @@ import 'package:kancil/models/block.dart';
 import 'package:kancil/models/inline_styles.dart';
 import 'package:kancil/models/note.dart';
 import 'package:kancil/storage/note_store.dart';
-import 'package:kancil/widgets/formatting_bar.dart';
-import 'package:kancil/widgets/styled_text_controller.dart';
+import 'package:kancil/widgets/blocks/formatting_bar.dart';
+import 'package:kancil/widgets/blocks/styled_text_controller.dart';
 import 'package:material_ui/material_ui.dart';
 
 const bold = InlineStyle.bold;

@@ -1,3 +1,7 @@
+// Kancil, a free and open source note app.
+// Copyright (C) 2026 The Kancil authors.
+// Licensed under the GNU General Public License version 3. See LICENSE.
+
 import 'dart:async';
 
 import 'package:flutter/services.dart';
@@ -8,14 +12,17 @@ import 'package:material_ui/material_ui.dart'
 
 import '../widgets/reorder/reorderable_list.dart';
 
+import '../editing/note_editor.dart';
 import '../models/block.dart';
 import '../models/note.dart';
 import '../storage/note_store.dart';
-import '../widgets/block_tile.dart';
-import '../widgets/formatting_bar.dart';
-import '../widgets/image_block_view.dart';
-import '../widgets/table_block_editor.dart';
-import '../widgets/styled_text_controller.dart';
+import '../widgets/blocks/block_kind.dart';
+import '../widgets/blocks/block_tile.dart';
+import '../widgets/blocks/formatting_bar.dart';
+import '../widgets/blocks/image_block_view.dart';
+import '../widgets/blocks/note_editing_scope.dart';
+import '../widgets/blocks/table_block_editor.dart';
+import '../widgets/blocks/styled_text_controller.dart';
 
 /// Shows one note as a title and a reorderable list of blocks.
 ///
@@ -43,20 +50,26 @@ class NoteScreen extends StatefulWidget {
   final ImagePickerCallback pickImage;
 
   /// How long to wait after the last change before saving.
-  static const saveDelay = Duration(milliseconds: 600);
+  static const saveDelay = NoteEditor.saveDelay;
 
   @override
   State<NoteScreen> createState() => _NoteScreenState();
 }
 
 class _NoteScreenState extends State<NoteScreen> {
+  late final NoteEditor _editor = NoteEditor(
+    store: widget.store,
+    note: widget.note,
+    isNew: widget.isNew,
+    onSaveError: _saveFailed,
+  );
   late final TextEditingController _title = TextEditingController(
     text: widget.note.title,
   );
-  Timer? _saveTimer;
-  bool _dirty = false;
-  bool _deleted = false;
-  bool _everSaved = false;
+
+  /// Kept for messages after the screen has closed, when [context] can no
+  /// longer be used.
+  late ScaffoldMessengerState _messenger;
 
   /// The block that should take focus when it is first built.
   String? _focusBlockId;
@@ -72,73 +85,71 @@ class _NoteScreenState extends State<NoteScreen> {
   /// The block that holds keyboard focus right now, if any.
   String? _focusedBlockId;
 
-  /// The text block being edited, for the bold and italic buttons.
-  /// The table being edited, for the row and column buttons.
-  final ValueNotifier<TableEditing?> _tableTarget = ValueNotifier(null);
-
+  /// The text block being edited, for the bold, italic and link buttons.
   final ValueNotifier<StyledTextController?> _formatTarget = ValueNotifier(
     null,
   );
+
+  /// The table being edited, for the row and column buttons.
+  final ValueNotifier<TableEditing?> _tableTarget = ValueNotifier(null);
 
   Note get _note => widget.note;
 
   @override
   void initState() {
     super.initState();
-    _everSaved = !widget.isNew;
+    _editor.addListener(_rebuild);
     if (widget.isNew && _note.blocks.isNotEmpty) {
-      _focusBlockId = _note.blocks.first.id;
+      _focusNext(_note.blocks.first);
     }
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _messenger = ScaffoldMessenger.of(context);
+  }
+
+  @override
   void dispose() {
-    _saveTimer?.cancel();
     _title.dispose();
     _formatTarget.dispose();
     _tableTarget.dispose();
+    _editor.removeListener(_rebuild);
     // The write finishes after the screen is gone; tell the caller when.
     final onClosed = widget.onClosed;
-    _flush().whenComplete(() => onClosed?.call());
+    final editor = _editor;
+    unawaited(
+      editor.close().whenComplete(() {
+        editor.dispose();
+        onClosed?.call();
+      }),
+    );
     super.dispose();
   }
 
-  void _changed() {
-    _dirty = true;
-    _saveTimer?.cancel();
-    _saveTimer = Timer(NoteScreen.saveDelay, _flush);
+  void _rebuild() => setState(() {});
+
+  void _saveFailed(Object error) {
+    _messenger.showSnackBar(
+      const SnackBar(content: Text('Couldn’t save the note')),
+    );
   }
 
-  Future<void> _flush() async {
-    _saveTimer?.cancel();
-    if (_deleted) return;
-    if (widget.isNew && _note.isBlank) {
-      // Don't keep a new note that is still empty; remove it if it was
-      // saved while the user was typing.
-      if (_everSaved) {
-        _everSaved = false;
-        await widget.store.delete(_note.id);
-      }
-      return;
-    }
-    if (!_dirty) return;
-    _dirty = false;
-    _note.updated = DateTime.now();
-    _everSaved = true;
-    await widget.store.save(_note);
+  /// Gives [block] focus when it is first built.
+  void _focusNext(Block block) {
+    _focusBlockId = block.id;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _focusBlockId = null);
   }
 
-  /// Adds a block at [index] (the end by default) and puts the cursor in it.
-  void _addBlock({bool checklist = false, bool table = false, int? index}) {
-    setState(() {
-      final Block block = table
-          ? _note.insertTableBlock(index)
-          : checklist
-          ? _note.insertChecklistBlock(index)
-          : _note.insertTextBlock(index);
-      _focusBlockId = block.id;
-    });
-    _changed();
+  /// Adds a block of [kind] at [index] (the end by default). A text,
+  /// checklist or table block gets the cursor; an image block asks for its
+  /// pictures first.
+  Future<void> _addBlock(BlockKind kind, {int? index}) async {
+    final block = kind.create();
+    if (block == null) return _addImage(index: index);
+    _focusNext(block);
+    _editor.insertBlock(block, index);
   }
 
   /// Asks where to take pictures from, gets them and saves them. Returns
@@ -195,38 +206,26 @@ class _NoteScreenState extends State<NoteScreen> {
       return;
     }
     FocusScope.of(context).unfocus();
-    setState(() {
-      _note.blocks.insert(
-        (index ?? _note.blocks.length).clamp(0, _note.blocks.length),
-        ImageBlock(images: images),
-      );
-      _activeBlockId = null;
-    });
-    _changed();
+    _activeBlockId = null;
+    _editor.insertBlock(ImageBlock(images: images), index);
   }
 
   /// Asks for pictures, then adds them to the end of [block].
   Future<void> _addToImageBlock(ImageBlock block) async {
     final images = await _pickImages();
     if (!mounted) return;
-    if (images.isNotEmpty) {
-      setState(() => block.images.addAll(images));
-      _changed();
-    }
+    _editor.addImages(block, images);
     _followFocus();
   }
 
   void _deleteBlock(Block block) {
-    final index = _note.removeBlock(block.id);
-    if (index < 0) return;
     // Its editor goes away without losing focus first.
     _formatTarget.value = null;
     _tableTarget.value = null;
-    setState(() {});
-    _changed();
-    final messenger = ScaffoldMessenger.of(context);
-    messenger.hideCurrentSnackBar();
-    messenger.showSnackBar(
+    final index = _editor.removeBlock(block);
+    if (index < 0) return;
+    _messenger.hideCurrentSnackBar();
+    _messenger.showSnackBar(
       SnackBar(
         content: Text(
           block is ImageBlock && block.images.length == 1
@@ -240,23 +239,11 @@ class _NoteScreenState extends State<NoteScreen> {
         action: SnackBarAction(
           label: 'Undo',
           onPressed: () {
-            if (!mounted) return;
-            setState(
-              () => _note.blocks.insert(
-                index.clamp(0, _note.blocks.length),
-                block,
-              ),
-            );
-            _changed();
+            if (mounted) _editor.insertBlock(block, index);
           },
         ),
       ),
     );
-  }
-
-  void _moveBlock(int from, int to) {
-    setState(() => _note.moveBlock(from, to));
-    _changed();
   }
 
   void _onBlockFocusChange(Block block, bool focused) {
@@ -272,14 +259,7 @@ class _NoteScreenState extends State<NoteScreen> {
     }
   }
 
-  Block? get _activeBlock {
-    final id = _activeBlockId;
-    if (id == null) return null;
-    for (final b in _note.blocks) {
-      if (b.id == id) return b;
-    }
-    return null;
-  }
+  Block? get _activeBlock => _editor.blockById(_activeBlockId);
 
   void _moveActive(int delta) {
     final block = _activeBlock;
@@ -287,7 +267,7 @@ class _NoteScreenState extends State<NoteScreen> {
     final from = _note.blocks.indexOf(block);
     final to = from + delta;
     if (to < 0 || to >= _note.blocks.length) return;
-    _moveBlock(from, to);
+    _editor.moveBlock(from, to);
   }
 
   void _deleteActive() {
@@ -326,32 +306,12 @@ class _NoteScreenState extends State<NoteScreen> {
     final kind = await showMenu<BlockKind>(
       context: context,
       position: position,
-      items: const [
-        PopupMenuItem(
-          value: BlockKind.text,
-          child: ListTile(leading: Icon(Icons.notes), title: Text('Text')),
-        ),
-        PopupMenuItem(
-          value: BlockKind.checklist,
-          child: ListTile(
-            leading: Icon(Icons.checklist),
-            title: Text('Checklist'),
+      items: [
+        for (final kind in BlockKind.values)
+          PopupMenuItem(
+            value: kind,
+            child: ListTile(leading: Icon(kind.icon), title: Text(kind.label)),
           ),
-        ),
-        PopupMenuItem(
-          value: BlockKind.image,
-          child: ListTile(
-            leading: Icon(Icons.image_outlined),
-            title: Text('Image'),
-          ),
-        ),
-        PopupMenuItem(
-          value: BlockKind.table,
-          child: ListTile(
-            leading: Icon(Icons.table_chart_outlined),
-            title: Text('Table'),
-          ),
-        ),
       ],
     );
     _keepActiveBlock = false;
@@ -362,17 +322,7 @@ class _NoteScreenState extends State<NoteScreen> {
       return;
     }
     final index = _note.blocks.indexOf(block);
-    final below = index < 0 ? null : index + 1;
-    switch (kind) {
-      case BlockKind.text:
-        _addBlock(index: below);
-      case BlockKind.checklist:
-        _addBlock(checklist: true, index: below);
-      case BlockKind.table:
-        _addBlock(table: true, index: below);
-      case BlockKind.image:
-        await _addImage(index: below);
-    }
+    await _addBlock(kind, index: index < 0 ? null : index + 1);
   }
 
   /// Asks for a link's address (and its text, when none is selected),
@@ -476,10 +426,10 @@ class _NoteScreenState extends State<NoteScreen> {
   /// the file only once its Undo bar has gone, so nothing is asked here.
   Future<void> _deleteNote() async {
     // Save the latest edits first, so that Undo brings them back too.
-    await _flush();
+    await _editor.flush();
     if (!mounted) return;
-    _deleted = true;
-    if (mounted) Navigator.of(context).pop(true);
+    _editor.markDeleted();
+    Navigator.of(context).pop(true);
   }
 
   /// Lifts the block being dragged with a soft shadow.
@@ -501,7 +451,7 @@ class _NoteScreenState extends State<NoteScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final blocks = _note.blocks;
-    return Scaffold(
+    final scaffold = Scaffold(
       appBar: AppBar(
         // Tapping these must not count as tapping outside the text field,
         // which would end editing before the button acts.
@@ -516,6 +466,7 @@ class _NoteScreenState extends State<NoteScreen> {
       ),
       body: Column(
         children: [
+          if (!_editor.canSave) const _NewerVersionBanner(),
           Expanded(child: _blockList(theme, blocks)),
           // Sits right above the keyboard while a table is edited.
           ValueListenableBuilder(
@@ -538,6 +489,18 @@ class _NoteScreenState extends State<NoteScreen> {
         ],
       ),
     );
+    return PopScope(
+      // An Undo bar left from this note would change it after it closed.
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) _messenger.hideCurrentSnackBar();
+      },
+      child: NoteEditingScope(
+        formatTarget: _formatTarget,
+        tableTarget: _tableTarget,
+        loadImage: widget.store.loadImage,
+        child: scaffold,
+      ),
+    );
   }
 
   Widget _blockList(ThemeData theme, List<Block> blocks) {
@@ -557,10 +520,7 @@ class _NoteScreenState extends State<NoteScreen> {
                   hintText: 'Title',
                   border: InputBorder.none,
                 ),
-                onChanged: (value) {
-                  _note.title = value;
-                  _changed();
-                },
+                onChanged: _editor.setTitle,
               ),
             ),
           ),
@@ -569,23 +529,17 @@ class _NoteScreenState extends State<NoteScreen> {
           padding: const EdgeInsets.fromLTRB(4, 0, 16, 0),
           sliver: SliverReorderableList(
             itemCount: blocks.length,
-            onReorderItem: _moveBlock,
+            onReorderItem: _editor.moveBlock,
             proxyDecorator: _dragProxy,
             itemBuilder: (context, i) {
               final block = blocks[i];
-              final autofocus = block.id == _focusBlockId;
-              if (autofocus) _focusBlockId = null;
               return BlockTile(
                 key: ValueKey(block.id),
                 block: block,
                 index: i,
-                count: blocks.length,
-                autofocus: autofocus,
+                autofocus: block.id == _focusBlockId,
                 active: block.id == _activeBlockId,
-                onChanged: _changed,
-                formatTarget: _formatTarget,
-                tableTarget: _tableTarget,
-                loadImage: widget.store.loadImage,
+                onChanged: _editor.changed,
                 onDelete: () => _deleteBlock(block),
                 onAddImages: block is ImageBlock
                     ? () => _addToImageBlock(block)
@@ -604,30 +558,13 @@ class _NoteScreenState extends State<NoteScreen> {
                 spacing: 8,
                 runSpacing: 8,
                 children: [
-                  OutlinedButton.icon(
-                    key: const Key('add-text-block'),
-                    onPressed: _addBlock,
-                    icon: const Icon(Icons.notes),
-                    label: const Text('Text'),
-                  ),
-                  OutlinedButton.icon(
-                    key: const Key('add-checklist-block'),
-                    onPressed: () => _addBlock(checklist: true),
-                    icon: const Icon(Icons.checklist),
-                    label: const Text('Checklist'),
-                  ),
-                  OutlinedButton.icon(
-                    key: const Key('add-image-block'),
-                    onPressed: _addImage,
-                    icon: const Icon(Icons.image_outlined),
-                    label: const Text('Image'),
-                  ),
-                  OutlinedButton.icon(
-                    key: const Key('add-table-block'),
-                    onPressed: () => _addBlock(table: true),
-                    icon: const Icon(Icons.table_chart_outlined),
-                    label: const Text('Table'),
-                  ),
+                  for (final kind in BlockKind.values)
+                    OutlinedButton.icon(
+                      key: Key('add-${kind.name}-block'),
+                      onPressed: () => _addBlock(kind),
+                      icon: Icon(kind.icon),
+                      label: Text(kind.label),
+                    ),
                 ],
               ),
             ),
@@ -638,5 +575,31 @@ class _NoteScreenState extends State<NoteScreen> {
   }
 }
 
-/// The kinds of block the "add block" menu offers.
-enum BlockKind { text, checklist, image, table }
+/// Says that changes to a note from a newer Kancil are not saved.
+class _NewerVersionBanner extends StatelessWidget {
+  const _NewerVersionBanner();
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Material(
+      color: colors.tertiaryContainer,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+        child: Row(
+          children: [
+            Icon(Icons.info_outline, color: colors.onTertiaryContainer),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                'This note was saved by a newer version of Kancil. '
+                'Update Kancil to change it; changes made here are not saved.',
+                style: TextStyle(color: colors.onTertiaryContainer),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

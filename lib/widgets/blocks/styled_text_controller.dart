@@ -1,6 +1,10 @@
+// Kancil, a free and open source note app.
+// Copyright (C) 2026 The Kancil authors.
+// Licensed under the GNU General Public License version 3. See LICENSE.
+
 import 'package:material_ui/material_ui.dart';
 
-import '../models/inline_styles.dart';
+import '../../models/inline_styles.dart';
 
 /// A text controller that also knows which parts of the text are bold or
 /// italic, keeps that in step as the text is edited, and shows it.

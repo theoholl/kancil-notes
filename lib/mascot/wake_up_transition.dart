@@ -2,12 +2,13 @@
 // Copyright (C) 2026 The Kancil authors.
 // Licensed under the GNU General Public License version 3. See LICENSE.
 
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
 import 'package:material_ui/material_ui.dart';
 
-import '../widgets/kancil_mascot.dart';
+import 'kancil_mascot.dart';
 
 /// Plays once, when the first note arrives on an empty list: the resting
 /// Kancil wakes up, crouches, jumps up into the greeting card and lands,
@@ -65,9 +66,11 @@ class _WakeUpTransitionState extends State<WakeUpTransition>
         return;
       }
       setState(() => _jump = _Jump(from, to));
-      _controller.forward().whenComplete(() {
-        if (mounted) widget.onDone();
-      });
+      unawaited(
+        _controller.forward().whenComplete(() {
+          if (mounted) widget.onDone();
+        }),
+      );
     });
   }
 

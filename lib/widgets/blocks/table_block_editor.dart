@@ -1,8 +1,13 @@
+// Kancil, a free and open source note app.
+// Copyright (C) 2026 The Kancil authors.
+// Licensed under the GNU General Public License version 3. See LICENSE.
+
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
-import '../models/block.dart';
+import '../../models/block.dart';
+import 'note_editing_scope.dart';
 
 /// What the note's table bar can do to the table being edited. The table
 /// editor provides it while one of its cells has focus.
@@ -42,16 +47,11 @@ class TableBlockEditor extends StatefulWidget {
     required this.block,
     required this.onChanged,
     this.autofocus = false,
-    this.tableTarget,
   });
 
   final TableBlock block;
   final VoidCallback onChanged;
   final bool autofocus;
-
-  /// Holds the table being edited, for the note's table bar. Set while one
-  /// of this table's cells has focus.
-  final ValueNotifier<TableEditing?>? tableTarget;
 
   static const minColumnWidth = 80.0;
   static const maxColumnWidth = 200.0;
@@ -84,16 +84,41 @@ class _TableBlockEditorState extends State<TableBlockEditor> {
 
   TableBlock get _table => widget.block;
 
+  /// Holds the table being edited, for the note's table bar. Set while one
+  /// of this table's cells has focus. Kept here because [dispose] cannot
+  /// look it up.
+  ValueNotifier<TableEditing?>? _target;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // The theme or the text size may have changed.
+    _widths = null;
+    _target = NoteEditingScope.maybeOf(context)?.tableTarget;
+  }
+
+  /// Each column's width, measured once and kept until its text, the
+  /// table's shape or the text style changes. Null when all are stale.
+  List<double>? _widths;
+
+  /// Columns whose text changed since [_widths] was measured.
+  final Set<int> _staleColumns = {};
+
   @override
   void initState() {
     super.initState();
-    _scroll.addListener(() => setState(() {}));
     if (widget.autofocus) _focusCell(0, 0);
   }
 
   @override
+  void didUpdateWidget(TableBlockEditor oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _widths = null;
+  }
+
+  @override
   void dispose() {
-    final target = widget.tableTarget;
+    final target = _target;
     if (target != null && target.value == _editing) target.value = null;
     for (final c in _controllers.values) {
       c.dispose();
@@ -124,7 +149,7 @@ class _TableBlockEditorState extends State<TableBlockEditor> {
   }
 
   void _cellFocusChanged((int, int) key, FocusNode node) {
-    final target = widget.tableTarget;
+    final target = _target;
     if (node.hasFocus) {
       final row = _rowIds.indexOf(key.$1);
       final column = _columnIds.indexOf(key.$2);
@@ -168,7 +193,9 @@ class _TableBlockEditorState extends State<TableBlockEditor> {
     }
   }
 
+  /// Records a change to the table's shape or header.
   void _changed() {
+    _widths = null;
     widget.onChanged();
     _editing._changed();
   }
@@ -185,28 +212,40 @@ class _TableBlockEditorState extends State<TableBlockEditor> {
   }
 
   void _insertRow(int index, [List<String>? cells]) {
+    // Undo may come after the table changed shape, so the place and the
+    // cells are fitted to the table as it is now.
+    final at = index.clamp(0, _table.rowCount);
     setState(() {
-      _table.insertRow(index);
-      if (cells != null) _table.rows[index].setAll(0, cells);
-      _rowIds.insert(index, _nextId++);
+      _table.insertRow(at);
+      if (cells != null) {
+        _table.rows[at].setAll(0, _fitted(cells, _table.columnCount));
+      }
+      _rowIds.insert(at, _nextId++);
     });
     _changed();
-    if (cells == null) _focusCell(index, 0);
+    if (cells == null) _focusCell(at, 0);
   }
 
   void _insertColumn(int index, [List<String>? cells]) {
+    final at = index.clamp(0, _table.columnCount);
     setState(() {
-      _table.insertColumn(index);
+      _table.insertColumn(at);
       if (cells != null) {
+        final fitted = _fitted(cells, _table.rowCount);
         for (var r = 0; r < _table.rowCount; r++) {
-          _table.rows[r][index] = cells[r];
+          _table.rows[r][at] = fitted[r];
         }
       }
-      _columnIds.insert(index, _nextId++);
+      _columnIds.insert(at, _nextId++);
     });
     _changed();
-    if (cells == null) _focusCell(_focusedRow, index);
+    if (cells == null) _focusCell(_focusedRow, at);
   }
+
+  /// [cells] cut or filled up with empty ones to [length].
+  static List<String> _fitted(List<String> cells, int length) => [
+    for (var i = 0; i < length; i++) i < cells.length ? cells[i] : '',
+  ];
 
   void _deleteRow(int index) {
     final id = _rowIds[index];
@@ -262,34 +301,44 @@ class _TableBlockEditorState extends State<TableBlockEditor> {
   }
 
   /// Each column's width: its longest text, kept between the minimum and
-  /// maximum.
+  /// maximum. Only columns that changed are measured again.
   List<double> _columnWidths(TextStyle body, TextStyle header) {
-    final scale = MediaQuery.textScalerOf(context);
-    final widths = <double>[];
-    for (var c = 0; c < _table.columnCount; c++) {
-      var widest = 0.0;
-      for (var r = 0; r < _table.rowCount; r++) {
-        final painter = TextPainter(
-          text: TextSpan(
-            text: _table.rows[r][c],
-            style: r == 0 && _table.header ? header : body,
-          ),
-          textDirection: TextDirection.ltr,
-          textScaler: scale,
-          maxLines: 1,
-        )..layout();
-        widest = math.max(widest, painter.width);
-        painter.dispose();
+    final widths = _widths;
+    if (widths != null && widths.length == _table.columnCount) {
+      for (final c in _staleColumns) {
+        if (c < widths.length) widths[c] = _measure(c, body, header);
       }
-      // Room for the padding and the cursor.
-      widths.add(
-        (widest + TableBlockEditor.cellPadding.horizontal + 4).clamp(
-          TableBlockEditor.minColumnWidth,
-          TableBlockEditor.maxColumnWidth,
-        ),
-      );
+      _staleColumns.clear();
+      return widths;
     }
-    return widths;
+    _staleColumns.clear();
+    return _widths = [
+      for (var c = 0; c < _table.columnCount; c++) _measure(c, body, header),
+    ];
+  }
+
+  double _measure(int column, TextStyle body, TextStyle header) {
+    final scale = MediaQuery.textScalerOf(context);
+    final direction = Directionality.of(context);
+    var widest = 0.0;
+    for (var r = 0; r < _table.rowCount; r++) {
+      final painter = TextPainter(
+        text: TextSpan(
+          text: _table.rows[r][column],
+          style: r == 0 && _table.header ? header : body,
+        ),
+        textDirection: direction,
+        textScaler: scale,
+        maxLines: 1,
+      )..layout();
+      widest = math.max(widest, painter.width);
+      painter.dispose();
+    }
+    // Room for the padding and the cursor.
+    return (widest + TableBlockEditor.cellPadding.horizontal + 4).clamp(
+      TableBlockEditor.minColumnWidth,
+      TableBlockEditor.maxColumnWidth,
+    );
   }
 
   @override
@@ -348,23 +397,30 @@ class _TableBlockEditorState extends State<TableBlockEditor> {
             child: table,
           );
           if (!overflows) return grid;
-          final atStart = !_scroll.hasClients || _scroll.offset <= 0;
-          final atEnd =
-              _scroll.hasClients &&
-              _scroll.offset >= _scroll.position.maxScrollExtent - 1;
-          // Fades the edges that have more of the table beyond them.
-          return ShaderMask(
-            blendMode: BlendMode.dstIn,
-            shaderCallback: (rect) => LinearGradient(
-              colors: [
-                atStart ? Colors.white : Colors.transparent,
-                Colors.white,
-                Colors.white,
-                atEnd ? Colors.white : Colors.transparent,
-              ],
-              stops: [0, 24 / rect.width, 1 - 32 / rect.width, 1],
-            ).createShader(rect),
+          // Fades the edges that have more of the table beyond them. Only
+          // the fade follows the scrolling; the grid is not rebuilt.
+          return ListenableBuilder(
+            listenable: _scroll,
             child: grid,
+            builder: (context, grid) {
+              final atStart = !_scroll.hasClients || _scroll.offset <= 0;
+              final atEnd =
+                  _scroll.hasClients &&
+                  _scroll.offset >= _scroll.position.maxScrollExtent - 1;
+              return ShaderMask(
+                blendMode: BlendMode.dstIn,
+                shaderCallback: (rect) => LinearGradient(
+                  colors: [
+                    atStart ? Colors.white : Colors.transparent,
+                    Colors.white,
+                    Colors.white,
+                    atEnd ? Colors.white : Colors.transparent,
+                  ],
+                  stops: [0, 24 / rect.width, 1 - 32 / rect.width, 1],
+                ).createShader(rect),
+                child: grid,
+              );
+            },
           );
         },
       ),
@@ -397,8 +453,8 @@ class _TableBlockEditorState extends State<TableBlockEditor> {
         if (r < 0 || c < 0) return;
         _table.rows[r][c] = value;
         widget.onChanged();
-        // A column may need to grow or shrink.
-        setState(() {});
+        // The column may need to grow or shrink.
+        setState(() => _staleColumns.add(c));
       },
       onSubmitted: (_) {
         final r = _rowIds.indexOf(rowId);

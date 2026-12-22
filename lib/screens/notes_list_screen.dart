@@ -1,3 +1,7 @@
+// Kancil, a free and open source note app.
+// Copyright (C) 2026 The Kancil authors.
+// Licensed under the GNU General Public License version 3. See LICENSE.
+
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -5,11 +9,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models/note.dart';
 import '../storage/note_store.dart';
-import '../widgets/batik_background.dart';
-import '../widgets/kancil_mascot.dart';
-import 'fetch_note_overlay.dart';
+import '../mascot/batik_background.dart';
+import '../mascot/kancil_mascot.dart';
+import '../mascot/fetch_note_overlay.dart';
 import 'note_screen.dart';
-import 'wake_up_transition.dart';
+import '../mascot/wake_up_transition.dart';
 
 /// The home screen: every note, most recently changed first.
 class NotesListScreen extends StatefulWidget {
@@ -25,19 +29,15 @@ class _NotesListScreenState extends State<NotesListScreen>
     with SingleTickerProviderStateMixin {
   List<Note>? _notes;
 
-  /// The deleted note whose Undo bar is showing. Its file is removed only
-  /// once the bar has gone without Undo being tapped.
-  String? _pendingId;
-  int _pendingIndex = 0;
+  /// Why the notes could not be read, if they could not.
+  Object? _error;
 
-  /// The deleted note that is still in [_notes] while its place closes up
-  /// (or opens again for Undo), and how open its place is.
-  String? _gapId;
+  /// The deleted note that is not gone for good yet, if any.
+  _Deletion? _deletion;
+
+  /// How open the deleted note's place in the list is.
   late final _gap = AnimationController(vsync: this, value: 1);
   final _gapTile = GlobalKey();
-
-  /// Whether the note's paper is out of the list, with Kancil.
-  bool _paperOut = false;
 
   /// Whether Kancil has left the greeting card to fetch a note.
   bool _kancilOut = false;
@@ -51,7 +51,7 @@ class _NotesListScreenState extends State<NotesListScreen>
   @override
   void initState() {
     super.initState();
-    _reload();
+    unawaited(_reload());
   }
 
   @override
@@ -60,7 +60,17 @@ class _NotesListScreenState extends State<NotesListScreen>
     super.dispose();
   }
 
-  Object? _error;
+  /// Whether [id] is the deleted note whose Undo bar shows.
+  bool _isPending(String id) => _deletion?.id == id && _deletion!.undoOffered;
+
+  /// Whether [id] is the deleted note that is still in [_notes].
+  bool _isInList(String id) => _deletion?.id == id && _deletion!.inList;
+
+  /// Forgets the deletion once its note is neither undoable nor shown.
+  void _settle() {
+    final d = _deletion;
+    if (d != null && !d.undoOffered && !d.inList) _deletion = null;
+  }
 
   Future<void> _reload() async {
     try {
@@ -68,7 +78,7 @@ class _NotesListScreenState extends State<NotesListScreen>
       if (!mounted) return;
       // A deleted note waiting for its Undo bar to go isn't shown, unless
       // its place in the list is still closing up.
-      notes.removeWhere((n) => n.id == _pendingId && n.id != _gapId);
+      notes.removeWhere((n) => _isPending(n.id) && !_isInList(n.id));
       setState(() {
         _notes = notes;
         _error = null;
@@ -146,18 +156,18 @@ class _NotesListScreenState extends State<NotesListScreen>
     final notes = _notes;
     if (notes == null) return;
     // Only one note can be undone at a time.
-    final earlier = _pendingId;
-    if (earlier != null) {
+    final earlier = _deletion;
+    if (earlier != null && earlier.undoOffered) {
       ScaffoldMessenger.of(context).hideCurrentSnackBar();
-      unawaited(_deleteForGood(earlier));
+      unawaited(_deleteForGood(earlier.id));
     }
     setState(() {
-      if (_gapId != null) notes.removeWhere((n) => n.id == _gapId);
+      if (earlier != null && earlier.inList) {
+        notes.removeWhere((n) => n.id == earlier.id);
+      }
       if (!notes.any((n) => n.id == note.id)) notes.insert(0, note);
-      _pendingId = note.id;
-      _gapId = note.id;
+      _deletion = _Deletion(note);
       _gap.value = 1;
-      _paperOut = false;
     });
     // Without motion, it just goes.
     if (MediaQuery.disableAnimationsOf(context)) _takeOut(note.id);
@@ -167,24 +177,24 @@ class _NotesListScreenState extends State<NotesListScreen>
   /// away.
   Future<void> _carryAway(Note note) async {
     final id = note.id;
-    if (_pendingId != id || !mounted) return;
+    if (!_isPending(id) || !mounted) return;
     final messenger = ScaffoldMessenger.of(context);
     messenger.hideCurrentSnackBar();
-    messenger
-        .showSnackBar(
-          SnackBar(
-            content: const Text('Note deleted'),
-            // Tapping Undo isn't the only way to close it: it goes by
-            // itself, as with other short messages.
-            persist: false,
-            duration: const Duration(seconds: 5),
-            action: SnackBarAction(label: 'Undo', onPressed: () => _undo(note)),
-          ),
-        )
-        .closed
-        .then((_) {
-          if (_pendingId == id) _deleteForGood(id);
-        });
+    final bar = messenger.showSnackBar(
+      SnackBar(
+        content: const Text('Note deleted'),
+        // Tapping Undo isn't the only way to close it: it goes by
+        // itself, as with other short messages.
+        persist: false,
+        duration: const Duration(seconds: 5),
+        action: SnackBarAction(label: 'Undo', onPressed: () => _undo(note)),
+      ),
+    );
+    unawaited(
+      bar.closed.then((_) {
+        if (_isPending(id)) unawaited(_deleteForGood(id));
+      }),
+    );
 
     final tile = MediaQuery.disableAnimationsOf(context) ? null : _tileRect();
     if (tile == null) {
@@ -192,13 +202,13 @@ class _NotesListScreenState extends State<NotesListScreen>
       return;
     }
     setState(() {
-      _paperOut = true;
+      _deletion!.paperOut = true;
       _kancilOut = true;
     });
     // Once the note has creased into a square, the notes below move up.
     unawaited(
       Future.delayed(const Duration(milliseconds: 280), () {
-        if (mounted && _gapId == id && _pendingId == id) {
+        if (mounted && _isInList(id) && _isPending(id)) {
           _gap.animateTo(
             0,
             duration: const Duration(milliseconds: 380),
@@ -208,22 +218,26 @@ class _NotesListScreenState extends State<NotesListScreen>
       }),
     );
     await _fetch.currentState?.carryAway(tile);
-    if (mounted && _gapId == id && _pendingId == id) _takeOut(id);
+    if (mounted && _isInList(id) && _isPending(id)) _takeOut(id);
   }
 
   /// Takes the deleted note out of the list, remembering its place.
   void _takeOut(String id) {
     final notes = _notes;
     if (notes == null) return;
+    final d = _deletion;
+    if (d == null || d.id != id) return;
     setState(() {
       final i = notes.indexWhere((n) => n.id == id);
       if (i >= 0) {
-        _pendingIndex = i;
+        d.index = i;
         notes.removeAt(i);
       }
-      if (_gapId == id) _gapId = null;
-      _paperOut = false;
+      d
+        ..inList = false
+        ..paperOut = false;
       _gap.value = 1;
+      _settle();
     });
   }
 
@@ -231,21 +245,23 @@ class _NotesListScreenState extends State<NotesListScreen>
   Future<void> _undo(Note note) async {
     final id = note.id;
     final notes = _notes;
-    if (_pendingId != id || notes == null) return;
+    final d = _deletion;
+    if (!_isPending(id) || notes == null || d == null) return;
     final animate = !MediaQuery.disableAnimationsOf(context);
     setState(() {
-      _pendingId = null;
+      d.undoOffered = false;
       if (!notes.any((n) => n.id == id)) {
-        notes.insert(math.min(_pendingIndex, notes.length), note);
-        _gapId = id;
+        notes.insert(math.min(d.index, notes.length), note);
+        d
+          ..inList = true
+          ..paperOut = true;
         _gap.value = 0;
-        _paperOut = true;
       }
     });
     Rect? tile;
-    if (animate && _gapId == id) {
+    if (animate && _isInList(id)) {
       await WidgetsBinding.instance.endOfFrame;
-      if (!mounted || _gapId != id) return;
+      if (!mounted || !_isInList(id)) return;
       tile = _tileRect();
     }
     final fetch = _fetch.currentState;
@@ -261,10 +277,9 @@ class _NotesListScreenState extends State<NotesListScreen>
         ),
       );
     }
-    if (!mounted || _gapId != id) return;
+    if (!mounted || !_isInList(id)) return;
     setState(() {
-      _gapId = null;
-      _paperOut = false;
+      _deletion = null;
       _gap.value = 1;
     });
   }
@@ -272,7 +287,11 @@ class _NotesListScreenState extends State<NotesListScreen>
   /// Removes the note's file for good, and its pictures if no other note
   /// uses them.
   Future<void> _deleteForGood(String id) async {
-    if (_pendingId == id) _pendingId = null;
+    final d = _deletion;
+    if (d != null && d.id == id) {
+      d.undoOffered = false;
+      _settle();
+    }
     try {
       await widget.store.delete(id);
     } catch (_) {
@@ -337,14 +356,14 @@ class _NotesListScreenState extends State<NotesListScreen>
       itemBuilder: (context, i) {
         if (i == 0) {
           return _Greeting(
-            noteCount: notes.where((n) => n.id != _pendingId).length,
+            noteCount: notes.where((n) => !_isPending(n.id)).length,
             mascotKey: _greetingKancil,
             hideMascot: hideMascot,
             mascotAway: _kancilOut,
           );
         }
         final note = notes[i - 1];
-        final closing = note.id == _gapId;
+        final closing = _isInList(note.id);
         Widget tile = _NoteTile(
           key: closing ? _gapTile : null,
           note: note,
@@ -363,7 +382,7 @@ class _NotesListScreenState extends State<NotesListScreen>
           key: ValueKey(note.id),
           sizeFactor: _gap,
           alignment: Alignment.topCenter,
-          child: Opacity(opacity: _paperOut ? 0 : 1, child: tile),
+          child: Opacity(opacity: _deletion!.paperOut ? 0 : 1, child: tile),
         );
       },
     );
@@ -424,6 +443,29 @@ class _NotesListScreenState extends State<NotesListScreen>
       ),
     );
   }
+}
+
+/// A deleted note that is not gone for good yet: its Undo bar shows, or
+/// its tile is still in the list while its place closes up (or opens again
+/// for Undo), or both.
+class _Deletion {
+  _Deletion(this.note);
+
+  final Note note;
+  String get id => note.id;
+
+  /// Whether its Undo bar shows. The note's file is removed only once the
+  /// bar has gone without Undo being tapped.
+  bool undoOffered = true;
+
+  /// Whether its tile is still in the list.
+  bool inList = true;
+
+  /// Whether its paper is out of the list, with Kancil.
+  bool paperOut = false;
+
+  /// Where it was in the list, for Undo.
+  int index = 0;
 }
 
 /// Kancil greets you at the top of the list.

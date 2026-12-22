@@ -1,3 +1,7 @@
+// Kancil, a free and open source note app.
+// Copyright (C) 2026 The Kancil authors.
+// Licensed under the GNU General Public License version 3. See LICENSE.
+
 import 'dart:math';
 
 import 'inline_styles.dart';
@@ -11,6 +15,11 @@ final Random _random = Random();
 String newBlockId() =>
     '${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}'
     '${_random.nextInt(0x3fffffff).toRadixString(36)}';
+
+/// [value] if it is a string, or else an empty one. Note files are read
+/// field by field like this, so a field of the wrong type is ignored
+/// instead of making the whole note unreadable.
+String stringField(Object? value) => value is String ? value : '';
 
 /// One block of a note. A note is an ordered list of blocks.
 sealed class Block {
@@ -29,96 +38,29 @@ sealed class Block {
   /// Block types this version does not know (for example a table written by
   /// a newer Kancil) are kept as [UnknownBlock] so that saving the note does
   /// not lose them.
-  static Block fromJson(Map<String, dynamic> json) {
-    switch (json['type']) {
-      case TextBlock.typeName:
-        final text = json['text'] as String? ?? '';
-        final rawStyles = json['styles'];
-        return TextBlock(
-          text: text,
-          // Read through a StyleMap, which drops parts outside the text and
-          // merges overlapping ranges.
-          styles: StyleMap.fromRanges(text.length, [
-            if (rawStyles is List)
-              for (final r in rawStyles) ?StyleRange.fromJson(r),
-          ]).toRanges(),
-          extra: _extra(json, const {'type', 'text', 'styles'}),
-        );
-      case ChecklistBlock.typeName:
-        final rawItems = json['items'];
-        return ChecklistBlock(
-          items: [
-            if (rawItems is List)
-              for (final item in rawItems)
-                if (item is Map)
-                  ChecklistItem.fromJson(Map<String, dynamic>.from(item)),
-          ],
-          extra: _extra(json, const {'type', 'items'}),
-        );
-      case ImageBlock.typeName:
-        final rawImages = json['images'];
-        final images = <ImageItem>[
-          if (rawImages is List)
-            for (final item in rawImages)
-              if (item is Map && item['file'] is String)
-                ImageItem.fromJson(Map<String, dynamic>.from(item)),
-        ];
-        // Early builds wrote one picture straight into the block.
-        final single = json['file'];
-        if (rawImages == null && single is String && single.isNotEmpty) {
-          images.add(ImageItem.fromJson(json));
-        }
-        // Without a picture there is nothing to show; keep it as unknown so
-        // saving does not change it.
-        if (images.isEmpty) return UnknownBlock(Map<String, dynamic>.of(json));
-        return ImageBlock(
-          images: images,
-          caption: json['caption'] as String? ?? '',
-          extra: _extra(json, const {
-            'type',
-            'images',
-            'caption',
-            'file',
-            'width',
-            'height',
-          }),
-        );
-      case TableBlock.typeName:
-        final rawRows = json['rows'];
-        final rows = <List<String>>[
-          if (rawRows is List)
-            for (final row in rawRows)
-              if (row is List) [for (final cell in row) _cellText(cell)],
-        ];
-        // A table needs at least one cell; keep anything else as unknown
-        // so saving does not change it.
-        if (rows.every((r) => r.isEmpty)) {
-          return UnknownBlock(Map<String, dynamic>.of(json));
-        }
-        return TableBlock(
-          rows: rows,
-          header: json['header'] == true,
-          extra: _extra(json, const {'type', 'rows', 'header'}),
-        );
-      default:
-        return UnknownBlock(Map<String, dynamic>.of(json));
-    }
-  }
+  static Block fromJson(Map<String, dynamic> json) =>
+      switch (json['type']) {
+        TextBlock.typeName => TextBlock.fromJson(json),
+        ChecklistBlock.typeName => ChecklistBlock.fromJson(json),
+        ImageBlock.typeName => ImageBlock.fromJson(json),
+        TableBlock.typeName => TableBlock.fromJson(json),
+        _ => null,
+      } ??
+      UnknownBlock(Map<String, dynamic>.of(json));
 
-  static String _cellText(Object? cell) => switch (cell) {
-    null => '',
-    final String s => s,
-    _ => '$cell',
-  };
+  /// Whether the block holds nothing worth keeping, so that a new note
+  /// made only of such blocks is not saved.
+  bool get isEmpty;
 
-  static Map<String, dynamic> _extra(
-    Map<String, dynamic> json,
-    Set<String> known,
-  ) => {
-    for (final e in json.entries)
-      if (!known.contains(e.key)) e.key: e.value,
-  };
+  /// The block's text, line by line, for the notes list.
+  Iterable<String> get previewLines;
 }
+
+/// The fields of [json] that are not in [known].
+Map<String, dynamic> _extra(Map<String, dynamic> json, Set<String> known) => {
+  for (final e in json.entries)
+    if (!known.contains(e.key)) e.key: e.value,
+};
 
 /// A block of text, which can be partly bold or italic. It is edited with
 /// Flutter's standard text field.
@@ -130,6 +72,21 @@ class TextBlock extends Block {
     Map<String, dynamic>? extra,
   }) : styles = styles ?? <StyleRange>[],
        extra = extra ?? <String, dynamic>{};
+
+  static TextBlock fromJson(Map<String, dynamic> json) {
+    final text = stringField(json['text']);
+    final rawStyles = json['styles'];
+    return TextBlock(
+      text: text,
+      // Read through a StyleMap, which drops parts outside the text and
+      // merges overlapping ranges.
+      styles: StyleMap.fromRanges(text.length, [
+        if (rawStyles is List)
+          for (final r in rawStyles) ?StyleRange.fromJson(r),
+      ]).toRanges(),
+      extra: _extra(json, const {'type', 'text', 'styles'}),
+    );
+  }
 
   static const typeName = 'text';
 
@@ -146,7 +103,11 @@ class TextBlock extends Block {
   @override
   String get type => typeName;
 
+  @override
   bool get isEmpty => text.trim().isEmpty;
+
+  @override
+  Iterable<String> get previewLines => text.split('\n');
 
   @override
   Map<String, dynamic> toJson() => {
@@ -168,9 +129,9 @@ class ChecklistItem {
        extra = extra ?? <String, dynamic>{};
 
   factory ChecklistItem.fromJson(Map<String, dynamic> json) => ChecklistItem(
-    text: json['text'] as String? ?? '',
+    text: stringField(json['text']),
     checked: json['checked'] == true,
-    extra: Block._extra(json, const {'text', 'checked'}),
+    extra: _extra(json, const {'text', 'checked'}),
   );
 
   /// In-memory identity, not saved to disk.
@@ -193,6 +154,19 @@ class ChecklistBlock extends Block {
   }) : items = (items == null || items.isEmpty) ? [ChecklistItem()] : items,
        extra = extra ?? <String, dynamic>{};
 
+  static ChecklistBlock fromJson(Map<String, dynamic> json) {
+    final rawItems = json['items'];
+    return ChecklistBlock(
+      items: [
+        if (rawItems is List)
+          for (final item in rawItems)
+            if (item is Map)
+              ChecklistItem.fromJson(Map<String, dynamic>.from(item)),
+      ],
+      extra: _extra(json, const {'type', 'items'}),
+    );
+  }
+
   static const typeName = 'checklist';
 
   final List<ChecklistItem> items;
@@ -201,7 +175,11 @@ class ChecklistBlock extends Block {
   @override
   String get type => typeName;
 
+  @override
   bool get isEmpty => items.every((i) => i.text.trim().isEmpty);
+
+  @override
+  Iterable<String> get previewLines => items.map((i) => i.text);
 
   /// Splits item [index] at [offset]: the text after it moves to a new item
   /// below, which is returned. Used when Enter is pressed.
@@ -251,9 +229,9 @@ class ImageItem {
 
   factory ImageItem.fromJson(Map<String, dynamic> json) => ImageItem(
     file: json['file'] as String,
-    width: (json['width'] as num?)?.toInt(),
-    height: (json['height'] as num?)?.toInt(),
-    extra: Block._extra(json, const {
+    width: _size(json['width']),
+    height: _size(json['height']),
+    extra: _extra(json, const {
       'file',
       'width',
       'height',
@@ -262,6 +240,8 @@ class ImageItem {
       'caption',
     }),
   );
+
+  static int? _size(Object? value) => value is num ? value.toInt() : null;
 
   final String file;
 
@@ -297,6 +277,37 @@ class ImageBlock extends Block {
        images = List.of(images),
        extra = extra ?? <String, dynamic>{};
 
+  /// Reads an image block, or returns null when it has no picture: there
+  /// is nothing to show then, and it is kept as an [UnknownBlock] so that
+  /// saving does not change it.
+  static ImageBlock? fromJson(Map<String, dynamic> json) {
+    final rawImages = json['images'];
+    final images = <ImageItem>[
+      if (rawImages is List)
+        for (final item in rawImages)
+          if (item is Map && item['file'] is String)
+            ImageItem.fromJson(Map<String, dynamic>.from(item)),
+    ];
+    // Early builds wrote one picture straight into the block.
+    final single = json['file'];
+    if (rawImages == null && single is String && single.isNotEmpty) {
+      images.add(ImageItem.fromJson(json));
+    }
+    if (images.isEmpty) return null;
+    return ImageBlock(
+      images: images,
+      caption: stringField(json['caption']),
+      extra: _extra(json, const {
+        'type',
+        'images',
+        'caption',
+        'file',
+        'width',
+        'height',
+      }),
+    );
+  }
+
   static const typeName = 'image';
 
   final List<ImageItem> images;
@@ -306,6 +317,13 @@ class ImageBlock extends Block {
 
   @override
   String get type => typeName;
+
+  /// A picture is always worth keeping.
+  @override
+  bool get isEmpty => false;
+
+  @override
+  Iterable<String> get previewLines => [if (caption.trim().isNotEmpty) caption];
 
   /// Removes picture [index] unless it is the only one. Returns whether it
   /// did.
@@ -343,6 +361,29 @@ class TableBlock extends Block {
     header: true,
   );
 
+  /// Reads a table, or returns null when it has no cell: it is kept as an
+  /// [UnknownBlock] then, so that saving does not change it.
+  static TableBlock? fromJson(Map<String, dynamic> json) {
+    final rawRows = json['rows'];
+    final rows = <List<String>>[
+      if (rawRows is List)
+        for (final row in rawRows)
+          if (row is List) [for (final cell in row) _cellText(cell)],
+    ];
+    if (rows.every((r) => r.isEmpty)) return null;
+    return TableBlock(
+      rows: rows,
+      header: json['header'] == true,
+      extra: _extra(json, const {'type', 'rows', 'header'}),
+    );
+  }
+
+  static String _cellText(Object? cell) => switch (cell) {
+    null => '',
+    final String s => s,
+    _ => '$cell',
+  };
+
   static const typeName = 'table';
 
   final List<List<String>> rows;
@@ -358,7 +399,17 @@ class TableBlock extends Block {
   @override
   String get type => typeName;
 
+  @override
   bool get isEmpty => rows.every((r) => r.every((c) => c.trim().isEmpty));
+
+  /// One line per row that has text, its cells joined by a dot.
+  @override
+  Iterable<String> get previewLines sync* {
+    for (final row in rows) {
+      final text = row.where((c) => c.trim().isNotEmpty).join(' · ');
+      if (text.isNotEmpty) yield text;
+    }
+  }
 
   static List<List<String>> _rectangular(List<List<String>>? source) {
     final rows = [for (final r in source ?? const <List<String>>[]) List.of(r)];
@@ -418,6 +469,13 @@ class UnknownBlock extends Block {
 
   @override
   String get type => json['type']?.toString() ?? 'unknown';
+
+  /// Kept because this version cannot tell whether it matters.
+  @override
+  bool get isEmpty => false;
+
+  @override
+  Iterable<String> get previewLines => const [];
 
   @override
   Map<String, dynamic> toJson() => Map<String, dynamic>.of(json);

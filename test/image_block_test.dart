@@ -329,22 +329,81 @@ void main() {
       expect(store.images, isEmpty);
     });
 
-    testWidgets('the caption is saved and makes the block editable', (
-      tester,
-    ) async {
+    testWidgets('holding a picture makes the block editable', (tester) async {
       note.blocks.add(await blockWithPictures(store, 1));
       await openNote(tester);
       expect(find.byTooltip('Add pictures'), findsNothing);
-      await tester.tap(find.byKey(const Key('image-caption')));
+      await tester.longPress(find.byKey(const Key('image-block-picture-0')));
       await tester.pumpAndSettle();
+      expect(find.byType(ImageViewer), findsNothing);
       expect(find.byTooltip('Delete block'), findsOneWidget);
-      await tester.enterText(find.byKey(const Key('image-caption')), 'Sunset');
-      await waitForSave(tester);
-      expect(savedBlocks(store, 'n1')[1]['caption'], 'Sunset');
+      expect(find.byTooltip('Add pictures'), findsOneWidget);
 
       await tester.tap(find.byTooltip('Delete block'));
       await tester.pumpAndSettle();
       expect(find.byType(ImageBlockView), findsNothing);
+    });
+
+    testWidgets('a caption is added from the title bar and saved', (
+      tester,
+    ) async {
+      note.blocks.add(await blockWithPictures(store, 1));
+      await openNote(tester);
+      // No caption line until one is asked for.
+      expect(find.byKey(const Key('image-caption')), findsNothing);
+      await tester.longPress(find.byKey(const Key('image-block-picture-0')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Add caption'));
+      await tester.pumpAndSettle();
+      final field = find.byKey(const Key('image-caption'));
+      expect(field, findsOneWidget);
+      expect(
+        tester.widget<TextField>(field).focusNode!.hasFocus,
+        isTrue,
+        reason: 'the cursor goes to the new caption',
+      );
+      await tester.enterText(field, 'Sunset');
+      await waitForSave(tester);
+      expect(savedBlocks(store, 'n1')[1]['caption'], 'Sunset');
+
+      // A written caption stays once editing is done, and can be tapped.
+      await tester.tap(find.byTooltip('Done'));
+      await tester.pumpAndSettle();
+      expect(find.text('Sunset'), findsOneWidget);
+      await tester.tap(find.text('Sunset'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Edit caption'), findsOneWidget);
+    });
+
+    testWidgets('an empty caption line goes away when editing ends', (
+      tester,
+    ) async {
+      note.blocks.add(await blockWithPictures(store, 1));
+      await openNote(tester);
+      await tester.longPress(find.byKey(const Key('image-block-picture-0')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Add caption'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('image-caption')), findsOneWidget);
+      await tester.tap(find.byTooltip('Done'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('image-caption')), findsNothing);
+    });
+
+    testWidgets('two pictures share the width, half each', (tester) async {
+      note.blocks.add(await blockWithPictures(store, 2));
+      await openNote(tester);
+      final first = tester.getRect(
+        find.byKey(const Key('image-block-picture-0')),
+      );
+      final second = tester.getRect(
+        find.byKey(const Key('image-block-picture-1')),
+      );
+      final row = tester.getRect(find.byType(ImageBlockView));
+      expect(first.width, closeTo(first.height, 0.01));
+      expect(second.top, first.top);
+      expect(second.right, closeTo(row.right, 0.01));
+      expect(first.width, closeTo((row.width - ImageBlockView.gap) / 2, 0.01));
     });
 
     testWidgets('while editing, the title bar adds more pictures', (
@@ -352,7 +411,7 @@ void main() {
     ) async {
       note.blocks.add(await blockWithPictures(store, 1));
       await openNote(tester, picker: fakePicker(galleryCount: 2));
-      await tester.tap(find.byKey(const Key('image-caption')));
+      await tester.longPress(find.byKey(const Key('image-block-picture-0')));
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Add pictures'));
       await tester.pumpAndSettle();
@@ -481,8 +540,11 @@ void main() {
       note.blocks.add(await blockWithPictures(store, 2));
       await openNote(tester);
       // Edit the caption, then finish editing.
-      await tester.tap(find.byKey(const Key('image-caption')));
+      await tester.longPress(find.byKey(const Key('image-block-picture-0')));
       await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Add caption'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('image-caption')), 'Dawn');
       await tester.tap(find.byTooltip('Done'));
       await tester.pumpAndSettle();
 

@@ -546,16 +546,25 @@ void main() {
       expect(find.byTooltip('Move block up'), findsOneWidget);
       expect(find.byTooltip('Move block down'), findsOneWidget);
       expect(find.byTooltip('Delete block'), findsOneWidget);
-      final handles = tester
-          .widgetList<Icon>(find.byIcon(Icons.drag_indicator))
-          .map((i) => i.color)
+      List<double> handleOpacities() => tester
+          .widgetList<AnimatedOpacity>(
+            find.ancestor(
+              of: find.byIcon(Icons.drag_indicator),
+              matching: find.byType(AnimatedOpacity),
+            ),
+          )
+          .map((o) => o.opacity)
           .toList();
-      expect(handles[1], isNot(handles[0]), reason: 'active handle stands out');
+      expect(handleOpacities().take(2), [
+        0,
+        1,
+      ], reason: 'only the edited block shows its handle');
 
       await tester.tap(find.byTooltip('Done'));
       await tester.pumpAndSettle();
       expect(find.byTooltip('Delete note'), findsOneWidget);
       expect(find.byTooltip('Delete block'), findsNothing);
+      expect(handleOpacities(), everyElement(0));
     });
 
     testWidgets('adds a block of the chosen type below the edited one', (

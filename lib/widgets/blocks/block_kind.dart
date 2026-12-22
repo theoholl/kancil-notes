@@ -7,17 +7,34 @@ import 'package:material_ui/material_ui.dart';
 import '../../models/block.dart';
 
 /// The kinds of block that can be added to a note, with how each is shown
-/// in the "add block" buttons and menu.
+/// in the "add block" menu and at the end of a note.
 enum BlockKind {
-  text(Icons.notes, 'Text'),
-  checklist(Icons.checklist, 'Checklist'),
-  image(Icons.image_outlined, 'Image'),
-  table(Icons.table_chart_outlined, 'Table');
+  text(Icons.notes, 'Text', Icons.notes, 'text'),
+  checklist(Icons.checklist, 'Checklist', Icons.checklist, 'a checklist'),
+  image(
+    Icons.image_outlined,
+    'Image',
+    Icons.add_photo_alternate_outlined,
+    'a picture',
+  ),
+  table(
+    Icons.table_chart_outlined,
+    'Table',
+    Icons.table_chart_outlined,
+    'a table',
+  );
 
-  const BlockKind(this.icon, this.label);
+  const BlockKind(this.icon, this.label, this.addIcon, this.addLabel);
 
   final IconData icon;
   final String label;
+
+  /// The icon of this kind's button at the end of a note.
+  final IconData addIcon;
+
+  /// What this kind's button at the end of a note adds, as in "Add
+  /// a picture".
+  final String addLabel;
 
   /// A new, empty block of this kind, or null for an image block, which
   /// needs its pictures first.

@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart'
 
 import '../../models/block.dart';
 import '../reorder/reorderable_list.dart';
+import 'lifted.dart';
 
 /// Edits a checklist block: one row per item, each with a checkbox and its
 /// own standard text field.
@@ -128,12 +129,7 @@ class _ChecklistBlockEditorState extends State<ChecklistBlockEditor> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Container(
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(8),
-      ),
+    return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: ReorderableList(
         shrinkWrap: true,
@@ -143,11 +139,16 @@ class _ChecklistBlockEditorState extends State<ChecklistBlockEditor> {
           setState(() => widget.block.moveItem(from, to));
           widget.onChanged();
         },
-        proxyDecorator: (child, index, animation) => Material(
-          elevation: 4,
-          color: theme.colorScheme.surfaceContainerHigh,
-          borderRadius: BorderRadius.circular(8),
-          child: child,
+        proxyDecorator: (child, index, animation) => AnimatedBuilder(
+          animation: animation,
+          builder: (context, child) => DecoratedBox(
+            decoration: liftedDecoration(
+              context,
+              Curves.easeOut.transform(animation.value),
+            ),
+            child: child,
+          ),
+          child: Material(type: MaterialType.transparency, child: child),
         ),
         itemBuilder: (context, i) {
           final item = _items[i];

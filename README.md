@@ -44,9 +44,12 @@ JSON file on your device.
   and pressing and holding a checkbox drags its item to a new place
 - Image blocks: take a photo, or choose one or several pictures from the
   gallery. One picture shows at the full width of the note (tall pictures
-  are capped in height). Two or three show as a row of square thumbnails;
-  with more, the third thumbnail is dimmed and shows how many more there
-  are (+2). Each block has an optional caption. Tap a picture to see it full
+  are capped in height). Two share the width as square halves; three or
+  more show as a row of square thirds, and with more than three the third
+  is dimmed and shows how many more there are (+2). Press and hold a
+  picture to select its block. Each block can have a caption, added with
+  the caption button in the title bar; there is no caption line under the
+  pictures until one is written. Tap a picture to see it full
   screen, swipe between the block's pictures, and pinch or double tap to
   zoom (a pinch always zooms, even if a finger slides first). Buttons there
   add more pictures to the block and delete the one shown (with undo);
@@ -60,8 +63,14 @@ JSON file on your device.
   bar above the keyboard adds or deletes a row or column (with undo) and
   turns the header on or off. The keyboard's Next key moves to the next
   cell, and on the last cell adds a row
-- Adding, deleting (with undo) and reordering blocks. Press and hold a
-  block's slim handle on the left to drag it. While you edit a block, the
+- The note reads as one white sheet over the batik, with an "Edited" line
+  above the title. Blocks have no boxes; the block you edit gets a soft
+  tint and its drag handle on the left
+- Adding, deleting (with undo) and reordering blocks. At the end of a
+  note, "Keep writing…" adds a text block and three small buttons add a
+  checklist, pictures or a table. Press and hold just left of a block (its
+  handle shows while you edit it) to drag it: it lifts after a short hold,
+  with a light vibration and a soft glow. While you edit a block, the
   title bar shows add (a text, checklist, image or table block below), move
   up, move down, delete and done for that block. New blocks get the cursor right away
 - Search across notes: the search button above the list finds notes by

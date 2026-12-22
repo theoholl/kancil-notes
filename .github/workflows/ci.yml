@@ -48,10 +48,14 @@ jobs:
       # Signed with the debug key for now, so it installs on a phone or an
       # emulator but cannot be published to a store.
       - run: flutter build apk --release
+      # Uploaded without zipping, so the download is the APK itself, ready to
+      # copy to a phone. With archive: false the file name becomes the
+      # artifact name, so the APK is renamed first.
+      - run: cp build/app/outputs/flutter-apk/app-release.apk kancil.apk
       - uses: actions/upload-artifact@v7
         with:
-          name: kancil-apk
-          path: build/app/outputs/flutter-apk/app-release.apk
+          path: kancil.apk
+          archive: false
           retention-days: 30
 
   web:

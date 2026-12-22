@@ -6,15 +6,13 @@ import 'package:material_ui/material_ui.dart';
 
 import 'image_block_view.dart';
 import 'styled_text_controller.dart';
-import 'table_block_editor.dart';
 
-/// What every block editor of a note shares: the targets of the bars above
-/// the keyboard, and where pictures come from.
+/// What every block editor of a note shares: the target of the formatting bar
+/// above the keyboard, and where pictures come from.
 class NoteEditingScope extends InheritedWidget {
   const NoteEditingScope({
     super.key,
     required this.formatTarget,
-    required this.tableTarget,
     required this.loadImage,
     required super.child,
   });
@@ -22,10 +20,6 @@ class NoteEditingScope extends InheritedWidget {
   /// The text block being edited, for the formatting bar. A text block
   /// sets it while it has focus.
   final ValueNotifier<StyledTextController?> formatTarget;
-
-  /// The table being edited, for the table bar. A table sets it while one
-  /// of its cells has focus.
-  final ValueNotifier<TableEditing?> tableTarget;
 
   /// Reads pictures for image blocks.
   final ImageLoader loadImage;
@@ -39,6 +33,5 @@ class NoteEditingScope extends InheritedWidget {
   @override
   bool updateShouldNotify(NoteEditingScope oldWidget) =>
       formatTarget != oldWidget.formatTarget ||
-      tableTarget != oldWidget.tableTarget ||
       loadImage != oldWidget.loadImage;
 }

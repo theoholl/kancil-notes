@@ -452,6 +452,16 @@ class TableBlock extends Block {
     return [for (final r in rows) r.removeAt(index)];
   }
 
+  /// Moves row [from] to [to], shifting the rows between.
+  void moveRow(int from, int to) => rows.insert(to, rows.removeAt(from));
+
+  /// Moves column [from] to [to], shifting the columns between.
+  void moveColumn(int from, int to) {
+    for (final r in rows) {
+      r.insert(to, r.removeAt(from));
+    }
+  }
+
   @override
   Map<String, dynamic> toJson() => {
     ...extra,

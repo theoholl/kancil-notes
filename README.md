@@ -14,7 +14,7 @@ JSON file on your device.
   <img src="docs/screenshots/formatting.png" width="200" alt="Bold and italic text, with the formatting bar">
   <img src="docs/screenshots/link.png" width="200" alt="The cursor in a link, with its address and a remove button in the bar">
   <img src="docs/screenshots/image-block.png" width="200" alt="An image block with three thumbnails and +2, being edited">
-  <img src="docs/screenshots/table.png" width="200" alt="A table being edited, with the table bar above the keyboard">
+  <img src="docs/screenshots/table.png" width="200" alt="A table being edited, with tabs on the row and column of the cell and dashed buttons to add a row or column">
   <img src="docs/screenshots/image-viewer.png" width="200" alt="The third of five pictures shown full screen">
   <img src="docs/screenshots/search.png" width="200" alt="Searching for palm sugar, with the words marked in three notes">
   <img src="docs/screenshots/quick-todo.png" width="200" alt="The To do card under the greeting, with three tasks and a line to add one">
@@ -62,10 +62,13 @@ JSON file on your device.
   can be a header. Columns are as wide as their text, between 80 and 200
   pixels, and longer text wraps; a narrower table is widened to fill the
   note, and a table wider than the screen scrolls
-  sideways, with a fade at the edge that has more. While you edit a cell, a
-  bar above the keyboard adds or deletes a row or column (with undo) and
-  turns the header on or off. The keyboard's Next key moves to the next
-  cell, and on the last cell adds a row
+  sideways, with a fade at the edge that has more. While you edit a cell,
+  its row and column get a soft tint and a small tab on the table's edge.
+  A tab opens a menu that adds a row above or below (or a column left or
+  right), moves the row or column, or deletes it (with undo); the first
+  row's menu also turns the heading row on or off. Dashed buttons below
+  the table add a row or a column at the end. The keyboard's Next key
+  moves to the next cell, and on the last cell adds a row
 - The note reads as one white sheet over the batik, with an "Edited" line
   above the title. Blocks have no boxes; the block you edit gets a soft
   tint and its drag handle on the left
@@ -228,7 +231,7 @@ lib/
   screens/                   notes list, note screen, back up and restore
   widgets/                   the home screen's To do card
   widgets/blocks/            one editor per block type, the block tile,
-                             the formatting and table bars, and the
+                             the formatting bar, and the
                              full-screen picture viewer
   widgets/reorder/           Flutter's reorderable list, with one fix
   mascot/                    Kancil, its animations and the batik

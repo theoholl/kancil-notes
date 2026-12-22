@@ -411,7 +411,7 @@ class _TableBlockEditorState extends State<TableBlockEditor> {
       },
       border: TableBorder.all(
         color: line,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(_FocusPainter.cornerRadius),
       ),
       children: [
         for (var r = 0; r < _table.rowCount; r++)
@@ -421,7 +421,7 @@ class _TableBlockEditorState extends State<TableBlockEditor> {
                 ? BoxDecoration(
                     color: colors.secondaryContainer.withValues(alpha: 0.5),
                     borderRadius: const BorderRadius.vertical(
-                      top: Radius.circular(8),
+                      top: Radius.circular(_FocusPainter.cornerRadius),
                     ),
                   )
                 : null,
@@ -449,7 +449,7 @@ class _TableBlockEditorState extends State<TableBlockEditor> {
           Padding(
             padding: const EdgeInsets.all(margin),
             child: ClipRRect(
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(_FocusPainter.cornerRadius),
               child: CustomPaint(
                 painter: column == null
                     ? null
@@ -1128,6 +1128,9 @@ class _FocusPainter extends CustomPainter {
     this.outline,
   });
 
+  /// The rounding of the table's corners.
+  static const cornerRadius = 8.0;
+
   /// The column's left edge and width; its height is the grid's.
   final Rect column;
   final Rect? row;
@@ -1173,15 +1176,27 @@ class _FocusPainter extends CustomPainter {
     }
     final outline = this.outline;
     if (outline != null && row != null) {
+      // A cell in a corner of the table follows the table's rounded
+      // corner, so the line keeps its width all the way round.
+      const inset = 1.0;
+      const cell = Radius.circular(3);
+      const corner = Radius.circular(_FocusPainter.cornerRadius - inset);
+      final top = row.top <= 0;
+      final bottom = row.bottom >= size.height - 0.5;
+      final left = column.left <= 0;
+      final right = column.right >= size.width - 0.5;
       canvas.drawRRect(
-        RRect.fromRectAndRadius(
+        RRect.fromRectAndCorners(
           Rect.fromLTRB(
             column.left,
             row.top,
             column.right,
             row.bottom,
-          ).deflate(1),
-          const Radius.circular(3),
+          ).deflate(inset),
+          topLeft: top && left ? corner : cell,
+          topRight: top && right ? corner : cell,
+          bottomLeft: bottom && left ? corner : cell,
+          bottomRight: bottom && right ? corner : cell,
         ),
         Paint()
           ..color = outline

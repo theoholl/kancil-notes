@@ -412,5 +412,25 @@ void main() {
       expect(grid.width, 6 * TableBlockEditor.maxColumnWidth);
       expect(find.byType(ShaderMask), findsOneWidget);
     });
+
+    testWidgets('a column grows and shrinks with its text', (tester) async {
+      note.blocks.add(
+        TableBlock(
+          rows: [
+            ['a', 'b'],
+          ],
+        ),
+      );
+      await openNote(tester);
+      double width() =>
+          tester.getSize(find.byKey(const Key('table-grid'))).width;
+      expect(width(), 2 * TableBlockEditor.minColumnWidth);
+      await tester.enterText(cells().at(0), 'A much longer piece of text');
+      await tester.pump();
+      expect(width(), greaterThan(2 * TableBlockEditor.minColumnWidth));
+      await tester.enterText(cells().at(0), 'a');
+      await tester.pump();
+      expect(width(), 2 * TableBlockEditor.minColumnWidth);
+    });
   });
 }

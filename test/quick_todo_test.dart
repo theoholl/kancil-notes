@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kancil/editing/note_editor.dart';
 import 'package:kancil/main.dart';
@@ -174,6 +175,83 @@ void main() {
     await waitForSave(tester);
     expect(find.text('Water plants'), findsOneWidget);
     expect(savedTasks(store), [('Water plants', false), ('Feed cat', false)]);
+  });
+
+  testWidgets('each task is one labelled checkbox for screen readers', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    final store = storeWithTodo([('Water plants', false)]);
+    await tester.pumpWidget(KancilApp(store: store));
+    await tester.pumpAndSettle();
+    expect(
+      tester.getSemantics(find.text('Water plants')),
+      matchesSemantics(
+        label: 'Water plants',
+        hasCheckedState: true,
+        hasEnabledState: true,
+        isEnabled: true,
+        isFocusable: true,
+        hasTapAction: true,
+        hasFocusAction: true,
+      ),
+    );
+    semantics.dispose();
+  });
+
+  testWidgets('a named action deletes a task, with undo', (tester) async {
+    final semantics = tester.ensureSemantics();
+    final store = storeWithTodo([('Water plants', false), ('Feed cat', false)]);
+    await tester.pumpWidget(KancilApp(store: store));
+    await tester.pumpAndSettle();
+
+    tester.semantics.customAction(
+      find.semantics.byLabel('Water plants'),
+      const CustomSemanticsAction(label: 'Delete task'),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Water plants'), findsNothing);
+    expect(find.text('Task deleted'), findsOneWidget);
+    await waitForSave(tester);
+    expect(savedTasks(store), [('Feed cat', false)]);
+
+    await tester.tap(find.text('Undo'));
+    await waitForSave(tester);
+    expect(find.text('Water plants'), findsOneWidget);
+    expect(savedTasks(store), [('Water plants', false), ('Feed cat', false)]);
+    semantics.dispose();
+  });
+
+  testWidgets('with a screen reader the Undo bar stays until closed', (
+    tester,
+  ) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(accessibleNavigation: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    final store = storeWithTodo([('Water plants', false), ('Feed cat', false)]);
+    await tester.pumpWidget(KancilApp(store: store));
+    await tester.pumpAndSettle();
+    await tester.drag(find.text('Water plants'), const Offset(-500, 0));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 30));
+    await tester.pumpAndSettle();
+    expect(find.text('Undo'), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.close));
+    await tester.pumpAndSettle();
+    expect(find.text('Undo'), findsNothing);
+  });
+
+  testWidgets('without a screen reader the Undo bar goes by itself', (
+    tester,
+  ) async {
+    final store = storeWithTodo([('Water plants', false), ('Feed cat', false)]);
+    await tester.pumpWidget(KancilApp(store: store));
+    await tester.pumpAndSettle();
+    await tester.drag(find.text('Water plants'), const Offset(-500, 0));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 30));
+    await tester.pumpAndSettle();
+    expect(find.text('Undo'), findsNothing);
   });
 
   testWidgets('clears done tasks, with undo', (tester) async {

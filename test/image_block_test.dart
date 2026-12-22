@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:kancil/models/block.dart';
 import 'package:kancil/models/note.dart';
 import 'package:kancil/screens/note_screen.dart';
@@ -476,6 +477,77 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('4 / 5'), findsOneWidget);
+    });
+
+    testWidgets('with a screen reader, buttons turn the pages', (tester) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(accessibleNavigation: true);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      note.blocks.add(await blockWithPictures(store, 3));
+      await openNote(tester);
+      await tester.tap(find.byKey(const Key('image-block-picture-0')));
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel('Picture 1 of 3'), findsWidgets);
+      expect(
+        tester
+            .widget<IconButton>(
+              find.descendant(
+                of: find.byKey(const Key('previous-picture')),
+                matching: find.byType(IconButton),
+              ),
+            )
+            .onPressed,
+        isNull,
+      );
+      await tester.tap(find.byTooltip('Next picture'));
+      await tester.pumpAndSettle();
+      expect(find.text('2 / 3'), findsOneWidget);
+      await tester.tap(find.byTooltip('Next picture'));
+      await tester.pumpAndSettle();
+      expect(find.text('3 / 3'), findsOneWidget);
+      await tester.tap(find.byTooltip('Previous picture'));
+      await tester.pumpAndSettle();
+      expect(find.text('2 / 3'), findsOneWidget);
+    });
+
+    testWidgets('without a screen reader there are no page buttons', (
+      tester,
+    ) async {
+      note.blocks.add(await blockWithPictures(store, 3));
+      await openNote(tester);
+      await tester.tap(find.byKey(const Key('image-block-picture-0')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('next-picture')), findsNothing);
+    });
+
+    testWidgets('the arrow keys turn the pages', (tester) async {
+      note.blocks.add(await blockWithPictures(store, 3));
+      await openNote(tester);
+      await tester.tap(find.byKey(const Key('image-block-picture-1')));
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pumpAndSettle();
+      expect(find.text('3 / 3'), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      await tester.pumpAndSettle();
+      expect(find.text('1 / 3'), findsOneWidget);
+    });
+
+    testWidgets('a screen reader scroll turns the page', (tester) async {
+      final semantics = tester.ensureSemantics();
+      note.blocks.add(await blockWithPictures(store, 3));
+      await openNote(tester);
+      await tester.tap(find.byKey(const Key('image-block-picture-0')));
+      await tester.pumpAndSettle();
+      tester.semantics.scrollLeft(
+        scrollable: find.semantics.byLabel('Picture 1 of 3'),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('2 / 3'), findsOneWidget);
+      semantics.dispose();
     });
 
     testWidgets('removes one picture in the viewer, with undo', (tester) async {

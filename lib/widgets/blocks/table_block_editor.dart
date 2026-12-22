@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../models/block.dart';
 import 'note_editing_scope.dart';
+import '../undo_bar.dart';
 
 /// What the note's table bar can do to the table being edited. The table
 /// editor provides it while one of its cells has focus.
@@ -288,7 +289,8 @@ class _TableBlockEditorState extends State<TableBlockEditor> {
     messenger.showSnackBar(
       SnackBar(
         content: Text(message),
-        persist: false,
+        persist: keepUndoBar(context),
+        showCloseIcon: keepUndoBar(context),
         duration: const Duration(seconds: 4),
         action: SnackBarAction(
           label: 'Undo',

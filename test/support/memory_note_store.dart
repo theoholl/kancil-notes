@@ -39,6 +39,14 @@ class MemoryNoteStore implements NoteStore {
   Future<Uint8List?> loadImage(String file) async => images[file];
 
   @override
+  Future<void> restoreImage(String file, Uint8List bytes) async {
+    if (isImageFile(file)) images.putIfAbsent(file, () => bytes);
+  }
+
+  @override
+  Future<int?> imageSize(String file) async => images[file]?.length;
+
+  @override
   Future<void> removeUnusedImages() async =>
       images.removeWhere((file, _) => !mentionsImage(files.values, file));
 }

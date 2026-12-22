@@ -18,6 +18,7 @@ JSON file on your device.
   <img src="docs/screenshots/image-viewer.png" width="200" alt="The third of five pictures shown full screen">
   <img src="docs/screenshots/search.png" width="200" alt="Searching for palm sugar, with the words marked in three notes">
   <img src="docs/screenshots/quick-todo.png" width="200" alt="The To do card under the greeting, with three tasks and a line to add one">
+  <img src="docs/screenshots/backup.png" width="200" alt="Back up and restore: what goes in the backup, a Save button, and a button to open a backup file">
 </p>
 
 ## What works today
@@ -89,6 +90,13 @@ JSON file on your device.
   and clearing both have undo). Tap the header to fold the card to
   one line, which it remembers. Search finds its tasks too
 - Automatic saving, one JSON file per note
+- Back up and restore, from the ⋮ menu next to search (Android only). "Save
+  a backup" puts every note, picture and the To do list in one
+  `.kancil` file, saved wherever Android's own picker offers: a cloud
+  drive, Downloads, a USB stick. "Open a backup file" adds the notes from
+  one, to move to a new phone. Restoring never deletes anything: a note
+  that is on both keeps the copy changed last, and the backup's To do
+  tasks are added to the list on the phone
 
 Next on the plan: bullet points and tags.
 
@@ -163,6 +171,24 @@ On Android, notes are stored in the app's own folder (`notes/` inside the app
 documents folder), with pictures in `notes/images/`. The web build keeps the
 same JSON, and pictures as base64, in the browser's local storage; it is meant for trying the app, not for keeping notes.
 
+## Backup format
+
+A backup is a `.kancil` file: a plain zip (nothing compressed, since
+pictures already are) holding the notes folder just as the phone keeps it,
+plus a file that says what it is.
+
+```text
+kancil-backup.json                       {"format": "kancil-backup", "version": 1, ...}
+notes/20261221-183005-mf2k3a.json        one file per note, as above
+notes/images/20261221-183112-q7x2pd.jpg  the pictures they show
+```
+
+So a backup can be unzipped and read without Kancil. Kancil also restores a
+backup that was unzipped and zipped again, even with compression or inside
+a folder. A backup with a newer `version`, or with a note from a newer
+Kancil, is refused with a request to update first, rather than restored
+wrongly.
+
 ## Try it
 
 You need [Flutter](https://docs.flutter.dev/get-started/install) 3.50 or
@@ -190,10 +216,12 @@ lib/
   main.dart                  app entry point and theme
   models/                    Note and Block, and their JSON form
   storage/                   where notes are kept: files or the browser
+  backup/                    backup files: the zip, writing and restoring,
+                             and Android's file pickers (with MainActivity)
   editing/                   NoteEditor: block changes and saving;
                              QuickTodo: the home screen's to-do list
   search/                    finding notes by their words
-  screens/                   notes list and note screen
+  screens/                   notes list, note screen, back up and restore
   widgets/                   the home screen's To do card
   widgets/blocks/            one editor per block type, the block tile,
                              the formatting and table bars, and the

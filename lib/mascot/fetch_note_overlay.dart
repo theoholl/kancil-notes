@@ -454,52 +454,12 @@ class _Show {
 const _centre = 105.0;
 
 /// Kancil reaching down to the ground.
-const _headDown = KancilStance(
-  lift: 14,
-  tilt: 16,
-  headTilt: 64,
-  nearBack: Offset(64, 150),
-  farBack: Offset(76, 150),
-  nearFront: Offset(132, 150),
-  farFront: Offset(143, 150),
-);
+const _headDown = KancilStance.headDown;
 
 /// Kancil's stance mid-trot, [travel] pixels along, moving at [speed]
 /// (0 still, 1 full trot), with its head [headDown].
-KancilStance _trotting(double travel, double speed, double headDown) {
-  const stride = 48.0; // drawing units per full step cycle
-  const reach = stride / 4;
-  final cycle = travel / _scale / stride;
-  Offset foot(Offset base, double phase, double height) {
-    final u = (cycle + phase) % 1;
-    double dx, dy;
-    if (u < 0.5) {
-      // On the ground, sliding back as the body moves on.
-      dx = reach * (1 - 4 * u);
-      dy = 0;
-    } else {
-      // In the air, swinging forward.
-      final s = (u - 0.5) * 2;
-      dx = -reach + 2 * reach * Curves.easeInOut.transform(s);
-      dy = -math.sin(math.pi * s) * height;
-    }
-    return base + Offset(dx, dy) * speed;
-  }
-
-  const st = KancilStance.standing;
-  final bob = math.cos(4 * math.pi * cycle) * 1.5 * speed;
-  final trot = KancilStance(
-    lift: bob,
-    tilt: math.sin(2 * math.pi * cycle) * 1.2 * speed,
-    headTilt: math.sin(4 * math.pi * cycle) * 2 * speed,
-    // Diagonal pairs move together.
-    nearFront: foot(st.nearFront, 0, 10),
-    farBack: foot(st.farBack, 0, 8),
-    farFront: foot(st.farFront, 0.5, 10),
-    nearBack: foot(st.nearBack, 0.5, 8),
-  );
-  return KancilStance.lerp(trot, _headDown, headDown);
-}
+KancilStance _trotting(double travel, double speed, double headDown) =>
+    kancilTrotting(travel / _scale, speed: speed, headDown: headDown);
 
 class _FetchPainter extends CustomPainter {
   _FetchPainter(

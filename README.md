@@ -17,6 +17,7 @@ JSON file on your device.
   <img src="docs/screenshots/table.png" width="200" alt="A table being edited, with the table bar above the keyboard">
   <img src="docs/screenshots/image-viewer.png" width="200" alt="The third of five pictures shown full screen">
   <img src="docs/screenshots/search.png" width="200" alt="Searching for palm sugar, with the words marked in three notes">
+  <img src="docs/screenshots/quick-todo.png" width="200" alt="The To do card under the greeting, with three tasks and a line to add one">
 </p>
 
 ## What works today
@@ -66,6 +67,14 @@ JSON file on your device.
   note. Notes with the words in their title come first, and the words are
   marked in each result. When nothing matches, Kancil sniffs around for it
   (standing still, nose down, with reduced motion)
+- A quick to-do list on the home screen: the To do card under the greeting
+  holds tasks that don't need a note of their own. Type in "Add a task" and
+  press Enter to add one (the field stays ready for the next). A ticked task
+  stays a moment, struck through, then goes; when the last one is ticked,
+  Kancil hops over from the greeting card and leaps for joy. "Clear done"
+  takes the ticked tasks out (with undo). Tap the header to fold the card
+  to one line, which it remembers, or open the list as a whole note.
+  Search finds its tasks too
 - Automatic saving, one JSON file per note
 
 Next on the plan: bullet points and tags.
@@ -121,6 +130,11 @@ more (after deleting an image block or a note) are removed.
 A table lists its cells row by row in `rows`; every row has the same number
 of cells. `header` is left out when the first row is not a header.
 
+The quick to-do list on the home screen is an ordinary note, titled "To do",
+whose first checklist holds the tasks. It has `"pinned": "todo"` at the top,
+which keeps it out of the notes list, and `"folded": true` while its card is
+folded. A Kancil from before the to-do list shows it as any other note.
+
 Block types and fields that this version does not understand, in a block
 or at the top of the note, are kept as they are when a note is saved, so
 files written by a newer Kancil are not damaged by an older one. A note
@@ -157,9 +171,11 @@ lib/
   main.dart                  app entry point and theme
   models/                    Note and Block, and their JSON form
   storage/                   where notes are kept: files or the browser
-  editing/                   NoteEditor: block changes and saving
+  editing/                   NoteEditor: block changes and saving;
+                             QuickTodo: the home screen's to-do list
   search/                    finding notes by their words
   screens/                   notes list and note screen
+  widgets/                   the home screen's To do card
   widgets/blocks/            one editor per block type, the block tile,
                              the formatting and table bars, and the
                              full-screen picture viewer

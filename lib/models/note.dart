@@ -13,6 +13,7 @@ class Note {
     DateTime? created,
     DateTime? updated,
     this.fileVersion = formatVersion,
+    this.pinned,
     Map<String, dynamic>? extra,
   }) : extra = extra ?? <String, dynamic>{},
        blocks = blocks ?? <Block>[],
@@ -21,6 +22,18 @@ class Note {
 
   /// Creates an empty note with a fresh id and one empty text block.
   factory Note.empty() => Note(id: newNoteId(), blocks: [TextBlock()]);
+
+  /// Creates the quick to-do list shown on the home screen: a note titled
+  /// "To do" with one checklist, pinned as [todoPin].
+  factory Note.quickTodo() => Note(
+    id: newNoteId(),
+    title: 'To do',
+    blocks: [ChecklistBlock()],
+    pinned: todoPin,
+  );
+
+  /// The [pinned] value of the quick to-do list.
+  static const todoPin = 'todo';
 
   /// Version of the file format. Raise it when a change would make older
   /// versions of Kancil misread a file.
@@ -32,6 +45,14 @@ class Note {
   final List<Block> blocks;
   final DateTime created;
   DateTime updated;
+
+  /// Where the note is pinned, or null for an ordinary note. Only
+  /// [todoPin] is used: the quick to-do list on the home screen. Older
+  /// versions of Kancil keep the field and show the note as any other.
+  final String? pinned;
+
+  /// Whether this is the quick to-do list on the home screen.
+  bool get isQuickTodo => pinned == todoPin;
 
   /// The format version the note's file was written with.
   final int fileVersion;
@@ -98,6 +119,7 @@ class Note {
     'created': created.toUtc().toIso8601String(),
     'updated': updated.toUtc().toIso8601String(),
     'blocks': [for (final b in blocks) b.toJson()],
+    'pinned': ?pinned,
   };
 
   static const _knownFields = {
@@ -106,6 +128,7 @@ class Note {
     'created',
     'updated',
     'blocks',
+    'pinned',
   };
 
   factory Note.fromJson(String id, Map<String, dynamic> json) {
@@ -119,6 +142,7 @@ class Note {
       created: date(json['created']),
       updated: date(json['updated']),
       fileVersion: version is int ? version : formatVersion,
+      pinned: json['pinned'] is String ? json['pinned'] as String : null,
       extra: {
         for (final e in json.entries)
           if (!_knownFields.contains(e.key)) e.key: e.value,

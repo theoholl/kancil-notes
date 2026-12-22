@@ -7,6 +7,7 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../editing/quick_todo.dart';
 import '../models/note.dart';
 import '../storage/note_store.dart';
 import '../mascot/batik_background.dart';
@@ -14,6 +15,7 @@ import '../mascot/kancil_mascot.dart';
 import '../mascot/fetch_note_overlay.dart';
 import '../mascot/sniffing_kancil.dart';
 import '../search/note_search.dart';
+import '../widgets/quick_todo_card.dart';
 import 'note_screen.dart';
 import '../mascot/wake_up_transition.dart';
 
@@ -55,14 +57,52 @@ class _NotesListScreenState extends State<NotesListScreen>
   final _query = TextEditingController();
   final _searchFocus = FocusNode();
 
+  /// The quick to-do list, shown as a card under the greeting. Its note is
+  /// not in [_notes].
+  late final _todo = QuickTodo(
+    store: widget.store,
+    onSaveError: (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Couldn’t save the to-do list')),
+      );
+    },
+  );
+
+  /// Whether Kancil has gone to the to-do card to leap for joy.
+  bool _celebrating = false;
+
+  /// Saves the to-do list right away when the user switches apps.
+  late final AppLifecycleListener _lifecycle;
+
   @override
   void initState() {
     super.initState();
-    unawaited(_reload());
+    _lifecycle = AppLifecycleListener(
+      onInactive: _saveTodo,
+      onHide: _saveTodo,
+      onPause: _saveTodo,
+      onDetach: _saveTodo,
+    );
+    _todo.addListener(_todoChanged);
+    unawaited(_reload(withTodo: true));
   }
+
+  bool _hadTodo = false;
+
+  /// Shows the search button once the to-do list exists, even with no
+  /// notes. The card follows its own changes.
+  void _todoChanged() {
+    final has = _todo.note != null;
+    if (has != _hadTodo && mounted) setState(() => _hadTodo = has);
+  }
+
+  void _saveTodo() => unawaited(_todo.flush());
 
   @override
   void dispose() {
+    _lifecycle.dispose();
+    _todo.dispose();
     _gap.dispose();
     _query.dispose();
     _searchFocus.dispose();
@@ -81,10 +121,16 @@ class _NotesListScreenState extends State<NotesListScreen>
     if (d != null && !d.undoOffered && !d.inList) _deletion = null;
   }
 
-  Future<void> _reload() async {
+  /// Reads the notes again. The to-do list is read only [withTodo], when
+  /// it may have changed elsewhere; otherwise the card keeps its own.
+  Future<void> _reload({bool withTodo = false}) async {
     try {
       final notes = await widget.store.listNotes();
       if (!mounted) return;
+      final todos = notes.where((n) => n.isQuickTodo).toList();
+      notes.removeWhere((n) => n.isQuickTodo);
+      // Should there be more than one, the latest is the list.
+      if (withTodo) _todo.load(todos.firstOrNull);
       // A deleted note waiting for its Undo bar to go isn't shown, unless
       // its place in the list is still closing up.
       notes.removeWhere((n) => _isPending(n.id) && !_isInList(n.id));
@@ -98,6 +144,7 @@ class _NotesListScreenState extends State<NotesListScreen>
   }
 
   Future<void> _open(Note note, {bool isNew = false}) async {
+    if (note.isQuickTodo) return _openTodo();
     final before = isNew ? null : encodeNote(note);
     final wasEmpty = _notes?.isEmpty ?? false;
     final closed = Completer<void>();
@@ -148,6 +195,66 @@ class _NotesListScreenState extends State<NotesListScreen>
     // Every note is saved now, so pictures of deleted image blocks or
     // notes can go. Not after a timeout, when the save may still be due.
     if (closed.isCompleted) unawaited(_removeUnusedImages());
+  }
+
+  /// Opens the to-do list as a whole note, and shows it on the card again
+  /// once it is closed.
+  Future<void> _openTodo() async {
+    final todo = _todo.note;
+    if (todo == null) return;
+    await _todo.flush();
+    if (!mounted) return;
+    // The note screen edits a copy, so that the card's own saves can't
+    // overwrite its changes.
+    final note = decodeNote(todo.id, encodeNote(todo)) ?? todo;
+    final closed = Completer<void>();
+    final deleted = await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
+        builder: (_) => NoteScreen(
+          store: widget.store,
+          note: note,
+          onClosed: () {
+            if (!closed.isCompleted) closed.complete();
+          },
+        ),
+      ),
+    );
+    if (!mounted) return;
+    _todo.load(note);
+    if (deleted == true) {
+      _todo.load(null);
+      await closed.future.timeout(const Duration(seconds: 5), onTimeout: () {});
+      if (!mounted) return;
+      final messenger = ScaffoldMessenger.of(context);
+      messenger.hideCurrentSnackBar();
+      var undone = false;
+      final bar = messenger.showSnackBar(
+        SnackBar(
+          content: const Text('To-do list deleted'),
+          persist: false,
+          duration: const Duration(seconds: 5),
+          action: SnackBarAction(
+            label: 'Undo',
+            onPressed: () {
+              undone = true;
+              if (_todo.note == null) _todo.load(note);
+            },
+          ),
+        ),
+      );
+      await bar.closed;
+      if (!undone && _todo.note?.id != note.id) {
+        try {
+          await widget.store.delete(note.id);
+        } catch (_) {
+          // It stays, and shows again next time.
+        }
+        await _removeUnusedImages();
+      }
+      return;
+    }
+    await closed.future.timeout(const Duration(seconds: 5), onTimeout: () {});
+    await _removeUnusedImages();
   }
 
   Future<void> _removeUnusedImages() async {
@@ -353,25 +460,34 @@ class _NotesListScreenState extends State<NotesListScreen>
         : notes == null
         ? const Center(child: CircularProgressIndicator())
         : notes.isEmpty
-        ? _EmptyState(mascotKey: _restingKancil)
+        ? _EmptyState(mascotKey: _restingKancil, top: _todoCard())
         : _list(notes);
   }
+
+  Widget _todoCard() => QuickTodoCard(
+    todo: _todo,
+    onOpen: () => unawaited(_openTodo()),
+    onCelebrating: (on) {
+      if (mounted) setState(() => _celebrating = on);
+    },
+  );
 
   Widget _list(List<Note> notes, {bool hideMascot = false}) {
     return ListView.builder(
       padding: const EdgeInsets.only(bottom: 96),
-      // The greeting comes first, then one tile per note.
-      itemCount: notes.length + 1,
+      // The greeting and the to-do card come first, then one tile per note.
+      itemCount: notes.length + 2,
       itemBuilder: (context, i) {
         if (i == 0) {
           return _Greeting(
             noteCount: notes.where((n) => !_isPending(n.id)).length,
             mascotKey: _greetingKancil,
             hideMascot: hideMascot,
-            mascotAway: _kancilOut,
+            mascotAway: _kancilOut || _celebrating,
           );
         }
-        final note = notes[i - 1];
+        if (i == 1) return _todoCard();
+        final note = notes[i - 2];
         final closing = _isInList(note.id);
         Widget tile = _NoteTile(
           key: closing ? _gapTile : null,
@@ -380,7 +496,7 @@ class _NotesListScreenState extends State<NotesListScreen>
         );
         // Each tile has the divider above it, so that both close up
         // together when a note is deleted.
-        if (i > 1) {
+        if (i > 2) {
           tile = Column(
             mainAxisSize: MainAxisSize.min,
             children: [const Divider(height: 1), tile],
@@ -412,8 +528,11 @@ class _NotesListScreenState extends State<NotesListScreen>
       return WakeUpTransition(
         fromKey: _restingKancil,
         toKey: _greetingKancil,
-        emptyState: ({required hideMascot}) =>
-            _EmptyState(mascotKey: _restingKancil, hideMascot: hideMascot),
+        emptyState: ({required hideMascot}) => _EmptyState(
+          mascotKey: _restingKancil,
+          hideMascot: hideMascot,
+          top: _todoCard(),
+        ),
         list: ({required hideMascot}) => _list(notes, hideMascot: hideMascot),
         onDone: () => setState(() => _wakingUp = false),
       );
@@ -442,7 +561,7 @@ class _NotesListScreenState extends State<NotesListScreen>
       return AppBar(
         title: const Text('Kancil'),
         actions: [
-          if (notes != null && notes.isNotEmpty)
+          if (notes != null && (notes.isNotEmpty || _todo.note != null))
             IconButton(
               tooltip: 'Search notes',
               icon: const Icon(Icons.search),
@@ -487,10 +606,13 @@ class _NotesListScreenState extends State<NotesListScreen>
   /// The notes found for the search field's words: every note while it's
   /// empty, and Kancil sniffing around when nothing matches.
   Widget _searchBody(List<Note> notes) {
-    final shown = [
+    final todo = _todo.note;
+    final shown = sortByUpdated([
       for (final n in notes)
         if (!_isPending(n.id) && !_isInList(n.id)) n,
-    ];
+      // The to-do list is found too, once it has tasks.
+      if (todo != null && _todo.tasks.isNotEmpty) todo,
+    ]);
     final query = _query.text;
     final Widget child;
     final String state;
@@ -830,38 +952,56 @@ class _NoMatches extends StatelessWidget {
 }
 
 class _EmptyState extends StatelessWidget {
-  const _EmptyState({this.mascotKey, this.hideMascot = false});
+  const _EmptyState({this.mascotKey, this.hideMascot = false, this.top});
 
   final Key? mascotKey;
 
   /// Keeps Kancil's place but doesn't show it, while it wakes up.
   final bool hideMascot;
 
+  /// Shown above, such as the to-do card.
+  final Widget? top;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Opacity(
-              key: mascotKey,
-              opacity: hideMascot ? 0 : 1,
-              child: const KancilMascot(width: 220, pose: KancilPose.resting),
+    return CustomScrollView(
+      slivers: [
+        if (top != null)
+          SliverPadding(
+            padding: const EdgeInsets.only(top: 4),
+            sliver: SliverToBoxAdapter(child: top),
+          ),
+        SliverFillRemaining(
+          hasScrollBody: false,
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(32),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Opacity(
+                    key: mascotKey,
+                    opacity: hideMascot ? 0 : 1,
+                    child: const KancilMascot(
+                      width: 220,
+                      pose: KancilPose.resting,
+                    ),
+                  ),
+                  const SizedBox(height: 24),
+                  Text('No notes yet', style: theme.textTheme.titleLarge),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Tap “New note” to write your first one.',
+                    style: theme.textTheme.bodyMedium,
+                    textAlign: TextAlign.center,
+                  ),
+                ],
+              ),
             ),
-            const SizedBox(height: 24),
-            Text('No notes yet', style: theme.textTheme.titleLarge),
-            const SizedBox(height: 8),
-            Text(
-              'Tap “New note” to write your first one.',
-              style: theme.textTheme.bodyMedium,
-              textAlign: TextAlign.center,
-            ),
-          ],
+          ),
         ),
-      ),
+      ],
     );
   }
 }

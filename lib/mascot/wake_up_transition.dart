@@ -7,7 +7,7 @@ import 'dart:ui' show lerpDouble;
 
 import 'package:material_ui/material_ui.dart';
 
-import '../widgets/kancil_mascot.dart';
+import 'kancil_mascot.dart';
 
 /// Plays once, when the first note arrives on an empty list: the resting
 /// Kancil wakes up, crouches, jumps up into the greeting card and lands,

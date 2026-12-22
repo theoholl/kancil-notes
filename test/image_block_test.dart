@@ -6,9 +6,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kancil/models/block.dart';
 import 'package:kancil/models/note.dart';
 import 'package:kancil/screens/note_screen.dart';
+import 'package:kancil/widgets/blocks/block_kind.dart';
 import 'package:kancil/storage/file_note_store.dart';
 import 'package:kancil/storage/note_store.dart';
-import 'package:kancil/widgets/image_block_view.dart';
+
+import 'support/memory_note_store.dart';
+
+import 'package:kancil/widgets/blocks/image_block_view.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// A 4 × 3 brown PNG.

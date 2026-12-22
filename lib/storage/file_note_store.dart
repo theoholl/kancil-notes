@@ -20,6 +20,9 @@ class FileNoteStore implements NoteStore {
 
   final Directory directory;
 
+  /// Numbers temporary files, so that each write has its own.
+  static int _tempCount = 0;
+
   @override
   String get location => directory.path;
 
@@ -51,8 +54,9 @@ class FileNoteStore implements NoteStore {
   Future<void> save(Note note) async {
     await directory.create(recursive: true);
     // Write to a temporary file first so a crash never leaves half a note.
+    // Each save has its own, so two saves never write the same one.
     final target = _file(note.id);
-    final temp = File('${target.path}.tmp');
+    final temp = File('${target.path}.${_tempCount++}.tmp');
     await temp.writeAsString(encodeNote(note), flush: true);
     await temp.rename(target.path);
   }
@@ -77,7 +81,7 @@ class FileNoteStore implements NoteStore {
     await _imageDirectory.create(recursive: true);
     final file = newImageFile(extension);
     final target = _imageFile(file);
-    final temp = File('${target.path}.tmp');
+    final temp = File('${target.path}.${_tempCount++}.tmp');
     await temp.writeAsBytes(bytes, flush: true);
     await temp.rename(target.path);
     return file;

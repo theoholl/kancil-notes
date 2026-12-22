@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../models/inline_styles.dart';
+import '../../models/inline_styles.dart';
 
 /// A text controller that also knows which parts of the text are bold or
 /// italic, keeps that in step as the text is edited, and shows it.

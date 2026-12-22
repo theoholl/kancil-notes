@@ -58,51 +58,13 @@ Note? decodeNote(String id, String source) {
   try {
     final json = jsonDecode(source);
     if (json is Map<String, dynamic>) return Note.fromJson(id, json);
-  } on FormatException {
-    // A damaged file is skipped rather than crashing the app.
+  } catch (_) {
+    // A damaged file is skipped, so that one bad note never hides the
+    // others. Note.fromJson ignores fields of the wrong type, so this is
+    // mostly for JSON that does not parse.
   }
   return null;
 }
 
 List<Note> sortByUpdated(Iterable<Note> notes) =>
     notes.toList()..sort((a, b) => b.updated.compareTo(a.updated));
-
-/// Keeps notes in memory only. Used by tests.
-class MemoryNoteStore implements NoteStore {
-  final Map<String, String> files = {};
-  final Map<String, Uint8List> images = {};
-
-  @override
-  String get location => 'memory';
-
-  @override
-  Future<List<Note>> listNotes() async => sortByUpdated(
-    files.entries.map((e) => decodeNote(e.key, e.value)).whereType<Note>(),
-  );
-
-  @override
-  Future<Note?> load(String id) async {
-    final source = files[id];
-    return source == null ? null : decodeNote(id, source);
-  }
-
-  @override
-  Future<void> save(Note note) async => files[note.id] = encodeNote(note);
-
-  @override
-  Future<void> delete(String id) async => files.remove(id);
-
-  @override
-  Future<String> saveImage(Uint8List bytes, {String extension = 'jpg'}) async {
-    final file = newImageFile(extension);
-    images[file] = bytes;
-    return file;
-  }
-
-  @override
-  Future<Uint8List?> loadImage(String file) async => images[file];
-
-  @override
-  Future<void> removeUnusedImages() async =>
-      images.removeWhere((file, _) => !mentionsImage(files.values, file));
-}

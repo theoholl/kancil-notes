@@ -115,8 +115,8 @@ void main() {
         note.blocks.map((x) => (x as TextBlock).text).toList();
 
     test('insert at end and at a position', () {
-      note.insertTextBlock().text = 'd';
-      note.insertTextBlock(0).text = 'z';
+      note.insertBlock(TextBlock()).text = 'd';
+      note.insertBlock(TextBlock(), 0).text = 'z';
       expect(texts(), ['z', 'a', 'b', 'c', 'd']);
     });
 

@@ -8,7 +8,7 @@ import 'dart:ui' show lerpDouble;
 
 import 'package:material_ui/material_ui.dart';
 
-import '../widgets/kancil_mascot.dart';
+import 'kancil_mascot.dart';
 
 /// Kancil fetching a deleted note, painted over the list.
 ///

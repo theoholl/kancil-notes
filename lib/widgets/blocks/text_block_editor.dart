@@ -1,8 +1,9 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../models/block.dart';
-import '../models/inline_styles.dart';
+import '../../models/block.dart';
+import '../../models/inline_styles.dart';
+import 'note_editing_scope.dart';
 import 'styled_text_controller.dart';
 
 /// Edits a text block with Flutter's standard text field, so the platform
@@ -14,17 +15,11 @@ class TextBlockEditor extends StatefulWidget {
     required this.block,
     required this.onChanged,
     this.autofocus = false,
-    this.formatTarget,
   });
 
   final TextBlock block;
   final VoidCallback onChanged;
   final bool autofocus;
-
-  /// Holds the controller of the text block being edited, so the note's
-  /// formatting bar can act on it. Set while this block has focus. The
-  /// note clears it when it removes a block.
-  final ValueNotifier<StyledTextController?>? formatTarget;
 
   @override
   State<TextBlockEditor> createState() => _TextBlockEditorState();
@@ -62,8 +57,10 @@ class _TextBlockEditorState extends State<TextBlockEditor> {
     widget.onChanged();
   }
 
+  /// While this block has focus, the note's formatting bar acts on its
+  /// controller. The note clears the target when it removes a block.
   void _focusChanged() {
-    final target = widget.formatTarget;
+    final target = NoteEditingScope.maybeOf(context)?.formatTarget;
     if (target == null) return;
     if (_focusNode.hasFocus) {
       target.value = _controller;

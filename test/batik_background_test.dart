@@ -1,7 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kancil/main.dart';
-import 'package:kancil/storage/note_store.dart';
-import 'package:kancil/widgets/batik_background.dart';
+
+import 'support/memory_note_store.dart';
+
+import 'package:kancil/mascot/batik_background.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {

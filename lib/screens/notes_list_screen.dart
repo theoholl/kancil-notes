@@ -5,11 +5,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models/note.dart';
 import '../storage/note_store.dart';
-import '../widgets/batik_background.dart';
-import '../widgets/kancil_mascot.dart';
-import 'fetch_note_overlay.dart';
+import '../mascot/batik_background.dart';
+import '../mascot/kancil_mascot.dart';
+import '../mascot/fetch_note_overlay.dart';
 import 'note_screen.dart';
-import 'wake_up_transition.dart';
+import '../mascot/wake_up_transition.dart';
 
 /// The home screen: every note, most recently changed first.
 class NotesListScreen extends StatefulWidget {

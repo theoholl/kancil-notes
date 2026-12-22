@@ -1,12 +1,12 @@
 import 'package:material_ui/material_ui.dart'
     hide ReorderableDelayedDragStartListener;
 
-import '../models/block.dart';
-import 'reorder/reorderable_list.dart';
+import '../../models/block.dart';
+import '../reorder/reorderable_list.dart';
 import 'checklist_block_editor.dart';
 import 'image_block_view.dart';
+import 'note_editing_scope.dart';
 import 'table_block_editor.dart';
-import 'styled_text_controller.dart';
 import 'text_block_editor.dart';
 
 /// One block in a note, with a slim drag handle on its left.
@@ -19,21 +19,16 @@ class BlockTile extends StatelessWidget {
     super.key,
     required this.block,
     required this.index,
-    required this.count,
     required this.onChanged,
     required this.onFocusChange,
     this.autofocus = false,
     this.active = false,
-    this.formatTarget,
-    this.loadImage,
     this.onDelete,
     this.onAddImages,
-    this.tableTarget,
   });
 
   final Block block;
   final int index;
-  final int count;
   final bool autofocus;
   final VoidCallback onChanged;
   final ValueChanged<bool> onFocusChange;
@@ -41,18 +36,9 @@ class BlockTile extends StatelessWidget {
   /// Whether this block is being edited; its handle is highlighted.
   final bool active;
 
-  /// Passed to text blocks for the note's formatting bar.
-  final ValueNotifier<StyledTextController?>? formatTarget;
-
-  /// Reads pictures for image blocks.
-  final ImageLoader? loadImage;
-
   /// Deletes the block. Image blocks use it when their only picture is
   /// deleted in the full-screen viewer.
   final VoidCallback? onDelete;
-
-  /// Passed to tables for the note's table bar.
-  final ValueNotifier<TableEditing?>? tableTarget;
 
   /// Asks for more pictures for an image block.
   final Future<void> Function()? onAddImages;
@@ -114,7 +100,6 @@ class BlockTile extends StatelessWidget {
                   block: b,
                   autofocus: autofocus,
                   onChanged: onChanged,
-                  formatTarget: formatTarget,
                 ),
                 final ChecklistBlock b => ChecklistBlockEditor(
                   key: Key('checklist-block-${block.id}'),
@@ -125,7 +110,9 @@ class BlockTile extends StatelessWidget {
                 final ImageBlock b => ImageBlockView(
                   key: Key('image-block-${block.id}'),
                   block: b,
-                  loadImage: loadImage ?? (_) async => null,
+                  loadImage:
+                      NoteEditingScope.maybeOf(context)?.loadImage ??
+                      (_) async => null,
                   onChanged: onChanged,
                   onDelete: onDelete,
                   onAddImages: onAddImages,
@@ -135,7 +122,6 @@ class BlockTile extends StatelessWidget {
                   block: b,
                   autofocus: autofocus,
                   onChanged: onChanged,
-                  tableTarget: tableTarget,
                 ),
                 final UnknownBlock b => _UnknownBlockView(block: b),
               },

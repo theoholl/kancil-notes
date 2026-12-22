@@ -3,7 +3,7 @@ import 'package:flutter/gestures.dart' show Drag;
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../models/block.dart';
+import '../../models/block.dart';
 
 /// Reads the bytes of a picture by its file name in the note store.
 typedef ImageLoader = Future<Uint8List?> Function(String file);
@@ -163,17 +163,6 @@ class ImageBytesCache {
   }
 }
 
-/// Reads pictures through [ImageBytesCache].
-class _ImageCache {
-  _ImageCache(this._load);
-
-  final ImageLoader _load;
-
-  Future<Uint8List?> call(String file) => ImageBytesCache.load(file, _load);
-
-  Uint8List? peek(String file) => ImageBytesCache.peek(file);
-}
-
 /// Shows an image block: its pictures, and a caption field under them.
 ///
 /// One picture is shown at the note's width. Two or three are a row of
@@ -221,15 +210,10 @@ class _ImageBlockViewState extends State<ImageBlockView> {
   late final TextEditingController _caption = TextEditingController(
     text: widget.block.caption,
   );
-  late _ImageCache _cache = _ImageCache(widget.loadImage);
 
-  @override
-  void didUpdateWidget(ImageBlockView oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.loadImage != widget.loadImage) {
-      _cache = _ImageCache(widget.loadImage);
-    }
-  }
+  /// Reads a picture through [ImageBytesCache].
+  Future<Uint8List?> _load(String file) =>
+      ImageBytesCache.load(file, widget.loadImage);
 
   @override
   void dispose() {
@@ -253,7 +237,7 @@ class _ImageBlockViewState extends State<ImageBlockView> {
           child: ImageViewer(
             block: widget.block,
             initialIndex: index,
-            loadImage: _cache.call,
+            loadImage: _load,
             heroTag: _heroTag,
             onChanged: widget.onChanged,
             onDeleteBlock: widget.onDelete,
@@ -311,8 +295,8 @@ class _ImageBlockViewState extends State<ImageBlockView> {
 
   Widget _single(ThemeData theme, ImageItem item) {
     return FutureBuilder<Uint8List?>(
-      future: _cache(item.file),
-      initialData: _cache.peek(item.file),
+      future: _load(item.file),
+      initialData: ImageBytesCache.peek(item.file),
       builder: (context, snapshot) {
         final bytes = snapshot.data;
         if (bytes == null && snapshot.connectionState != ConnectionState.done) {
@@ -401,8 +385,8 @@ class _ImageBlockViewState extends State<ImageBlockView> {
           : Icon(icon, color: theme.colorScheme.onSurfaceVariant),
     );
     final picture = FutureBuilder<Uint8List?>(
-      future: _cache(item.file),
-      initialData: _cache.peek(item.file),
+      future: _load(item.file),
+      initialData: ImageBytesCache.peek(item.file),
       builder: (context, snapshot) {
         final bytes = snapshot.data;
         if (bytes == null && snapshot.connectionState != ConnectionState.done) {

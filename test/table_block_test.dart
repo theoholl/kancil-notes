@@ -5,7 +5,10 @@ import 'package:kancil/models/block.dart';
 import 'package:kancil/models/note.dart';
 import 'package:kancil/screens/note_screen.dart';
 import 'package:kancil/storage/note_store.dart';
-import 'package:kancil/widgets/table_block_editor.dart';
+
+import 'support/memory_note_store.dart';
+
+import 'package:kancil/widgets/blocks/table_block_editor.dart';
 import 'package:material_ui/material_ui.dart';
 
 Future<void> waitForSave(WidgetTester tester) async {

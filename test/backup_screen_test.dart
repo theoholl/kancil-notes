@@ -259,6 +259,40 @@ void main() {
       expect(store.files.keys, isNot(contains('todo-old')));
     });
 
+    testWidgets('tasks deleted after the backup come back', (tester) async {
+      final store = await fullPhone();
+      final platform = FakeBackupPlatform();
+      await tester.pumpWidget(KancilApp(store: store, backup: platform));
+      await tester.pumpAndSettle();
+      await openBackupScreen(tester);
+      await tester.tap(find.text('Save a backup'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pumpAndSettle();
+
+      // Delete both tasks from the card, then add a new one.
+      for (final task in ['Buy palm sugar', 'Call Ibu']) {
+        await tester.drag(find.text(task), const Offset(-600, 0));
+        await tester.pumpAndSettle();
+      }
+      expect(find.text('Buy palm sugar'), findsNothing);
+      expect(find.text('Call Ibu'), findsNothing);
+      ScaffoldMessenger.of(tester.element(find.byType(Scaffold).first))
+          .hideCurrentSnackBar();
+      await tester.pumpAndSettle();
+
+      platform.toOpen = platform.saved;
+      await openBackupScreen(tester);
+      await tester.tap(find.text('Open a backup file'));
+      await tester.pumpAndSettle();
+      await tester.tap(restoreButton);
+      await tester.pumpAndSettle();
+
+      expect(find.text('2 tasks added to To do'), findsOneWidget);
+      expect(find.text('Buy palm sugar'), findsOneWidget);
+      expect(find.text('Call Ibu'), findsOneWidget);
+    });
+
     testWidgets('restoring the same backup again says nothing is new', (
       tester,
     ) async {

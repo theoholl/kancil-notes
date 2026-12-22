@@ -362,7 +362,40 @@ void main() {
       expect(tasksIn(phone), [('Buy palm sugar', false)]);
     });
 
-    test('the same To do list keeps the copy changed last', () async {
+    test(
+      'tasks removed from the same list since the backup come back',
+      () async {
+        // Backed up with three tasks; since then, one was ticked and cleared,
+        // one deleted, and a new one added, which makes the phone's copy newer.
+        final old = MemoryNoteStore();
+        await old.save(
+          todo('t', [
+            ('Buy palm sugar', false),
+            ('Call Ibu', false),
+            ('Return library books', true),
+          ], DateTime(2026, 12, 1)),
+        );
+        final bytes = await backupOf(old);
+        final phone = MemoryNoteStore();
+        await phone.save(
+          todo('t', [
+            ('Buy palm sugar', true),
+            ('Water the plants', false),
+          ], DateTime(2026, 12, 20)),
+        );
+        final result = await restoreBackup(phone, await open(bytes));
+        expect(result.tasksAdded, 2);
+        expect(result.todoRestored, isFalse);
+        expect(tasksIn(phone), [
+          ('Buy palm sugar', true),
+          ('Water the plants', false),
+          ('Call Ibu', false),
+          ('Return library books', true),
+        ]);
+      },
+    );
+
+    test('a newer copy of the same list adds its tasks too', () async {
       final old = MemoryNoteStore();
       await old.save(
         todo('t', [('Newer task', false)], DateTime(2026, 12, 21)),
@@ -375,8 +408,9 @@ void main() {
         phone,
         await open(await backupOf(old)),
       );
-      expect(result.todoRestored, isTrue);
-      expect(tasksIn(phone), [('Newer task', false)]);
+      expect(result.todoRestored, isFalse);
+      expect(result.tasksAdded, 1);
+      expect(tasksIn(phone), [('Older task', false), ('Newer task', false)]);
     });
 
     test('a picture already on the phone is not written again', () async {

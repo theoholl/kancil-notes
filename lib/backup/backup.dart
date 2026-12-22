@@ -367,8 +367,8 @@ class RestoreResult {
   /// Tasks from the backup's To do list added to the phone's.
   final int tasksAdded;
 
-  /// Whether the backup's To do list was saved whole: the phone had none,
-  /// or an older copy of the same one.
+  /// Whether the backup's To do list was saved whole, because the phone
+  /// had none.
   final bool todoRestored;
 
   /// Pictures that restored notes show but that the backup lacks, or that
@@ -387,10 +387,12 @@ class RestoreResult {
 /// - A note that isn't on the phone is added.
 /// - A note that is on the phone too (the same file name) keeps whichever
 ///   copy was changed last.
-/// - The To do list: if the phone has none, or has the same one, it is
-///   like any other note. Otherwise the backup's tasks that aren't on the
-///   phone's list yet are added to the end of it, so there is still one
-///   list.
+/// - The To do list: if the phone has none, the backup's is restored
+///   whole. Otherwise the backup's tasks that aren't on the phone's list
+///   are added to the end of it, so there is still one list. That holds
+///   for the same list too: tasks cleared or deleted since the backup come
+///   back, as deleted notes do, while the phone's own tasks stay as they
+///   are.
 ///
 /// Each note's pictures are saved before the note, so that a note never
 /// points to a picture that isn't there yet.
@@ -402,8 +404,9 @@ Future<RestoreResult> restoreBackup(
   final onPhone = {for (final n in await store.listNotes()) n.id: n};
   final phoneTodo = _todoOf(onPhone.values);
   final backupTodo = backup.todo;
-  final mergeTodo =
-      backupTodo != null && phoneTodo != null && backupTodo.id != phoneTodo.id;
+  // The phone's list is never replaced, even by a newer copy, and never
+  // wins over the backup either: tasks are only ever added to it.
+  final mergeTodo = backupTodo != null && phoneTodo != null;
 
   var added = 0, updated = 0, alreadyHere = 0, missing = 0;
   var todoRestored = false;

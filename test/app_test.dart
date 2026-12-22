@@ -468,6 +468,69 @@ void main() {
       expect(find.text('three'), findsOneWidget);
     });
 
+    group('switching apps', () {
+      /// Moves the app to the background the way the system does.
+      void goToBackground(WidgetTester tester) {
+        for (final state in [
+          AppLifecycleState.inactive,
+          AppLifecycleState.hidden,
+          AppLifecycleState.paused,
+        ]) {
+          tester.binding.handleAppLifecycleStateChanged(state);
+        }
+      }
+
+      tearDown(() {
+        TestWidgetsFlutterBinding.instance.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+      });
+
+      testWidgets('saves the last words right away', (tester) async {
+        await openNote(tester);
+        await tester.enterText(blockFields().at(1), 'two and more');
+        await tester.pump();
+        goToBackground(tester);
+        // Well before the save delay is over.
+        await tester.pump(const Duration(milliseconds: 1));
+        expect(savedTexts(store, 'n1'), ['one', 'two and more', 'three']);
+        await waitForSave(tester);
+      });
+
+      testWidgets('saves the title too', (tester) async {
+        await openNote(tester);
+        await tester.enterText(find.byKey(const Key('note-title')), 'Trip');
+        await tester.pump();
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.inactive,
+        );
+        await tester.pump(const Duration(milliseconds: 1));
+        final json = jsonDecode(store.files['n1']!) as Map<String, dynamic>;
+        expect(json['title'], 'Trip');
+        await waitForSave(tester);
+      });
+
+      testWidgets('does not rewrite a note without changes', (tester) async {
+        await openNote(tester);
+        final before = store.files['n1'];
+        goToBackground(tester);
+        await waitForSave(tester);
+        expect(store.files['n1'], before);
+      });
+
+      testWidgets('stops listening once the note is closed', (tester) async {
+        await openNote(tester);
+        await tester.enterText(blockFields().at(0), 'changed');
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+        final before = store.files['n1'];
+        goToBackground(tester);
+        await tester.pumpAndSettle();
+        expect(store.files['n1'], before);
+        expect(savedTexts(store, 'n1').first, 'changed');
+      });
+    });
+
     testWidgets('shows block actions only while a block is edited', (
       tester,
     ) async {

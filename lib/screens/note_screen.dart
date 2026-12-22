@@ -26,9 +26,9 @@ import '../widgets/blocks/styled_text_controller.dart';
 
 /// Shows one note as a title and a reorderable list of blocks.
 ///
-/// Changes are saved automatically shortly after typing stops, and again
-/// when leaving the screen. A new note that is still blank when the user
-/// leaves is not kept.
+/// Changes are saved automatically shortly after typing stops, again when
+/// the app goes to the background, and again when leaving the screen. A
+/// new note that is still blank when the user leaves is not kept.
 class NoteScreen extends StatefulWidget {
   const NoteScreen({
     super.key,
@@ -67,6 +67,11 @@ class _NoteScreenState extends State<NoteScreen> {
     text: widget.note.title,
   );
 
+  /// Saves right away when the user switches apps, rather than waiting for
+  /// the save delay, since the system may stop the app at any moment once
+  /// it is in the background.
+  late final AppLifecycleListener _lifecycle;
+
   /// Kept for messages after the screen has closed, when [context] can no
   /// longer be used.
   late ScaffoldMessengerState _messenger;
@@ -99,6 +104,12 @@ class _NoteScreenState extends State<NoteScreen> {
   void initState() {
     super.initState();
     _editor.addListener(_rebuild);
+    _lifecycle = AppLifecycleListener(
+      onInactive: _saveNow,
+      onHide: _saveNow,
+      onPause: _saveNow,
+      onDetach: _saveNow,
+    );
     if (widget.isNew && _note.blocks.isNotEmpty) {
       _focusNext(_note.blocks.first);
     }
@@ -112,6 +123,7 @@ class _NoteScreenState extends State<NoteScreen> {
 
   @override
   void dispose() {
+    _lifecycle.dispose();
     _title.dispose();
     _formatTarget.dispose();
     _tableTarget.dispose();
@@ -129,6 +141,9 @@ class _NoteScreenState extends State<NoteScreen> {
   }
 
   void _rebuild() => setState(() {});
+
+  /// Saves pending changes now. Does nothing when there are none.
+  void _saveNow() => unawaited(_editor.flush());
 
   void _saveFailed(Object error) {
     _messenger.showSnackBar(

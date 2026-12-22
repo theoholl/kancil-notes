@@ -122,9 +122,11 @@ void main() {
       await tester.pumpAndSettle();
       await tester.enterText(find.byKey(const Key('note-title')), 'Edited');
       await tester.pageBack();
-      // One frame in, before the closing animation or the save finishes.
+      // One frame in, before the closing animation or the save finishes,
+      // its place at the top is ready, and its old place is still there
+      // too, to close as the note slides up.
       await tester.pump();
-      expect(titles(tester), ['Edited', 'Newer']);
+      expect(titles(tester), ['Edited', 'Newer', 'Edited']);
 
       await tester.pumpAndSettle();
       expect(titles(tester), ['Edited', 'Newer']);

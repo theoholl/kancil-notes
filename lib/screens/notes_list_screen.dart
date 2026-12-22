@@ -30,7 +30,7 @@ class NotesListScreen extends StatefulWidget {
 }
 
 class _NotesListScreenState extends State<NotesListScreen>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   List<Note>? _notes;
 
   /// Why the notes could not be read, if they could not.
@@ -41,6 +41,14 @@ class _NotesListScreenState extends State<NotesListScreen>
 
   /// How open the deleted note's place in the list is.
   late final _gap = AnimationController(vsync: this, value: 1);
+
+  /// A changed note moving up to the top of the list, if one is: its new
+  /// place at the top opens as its old one closes.
+  _Move? _move;
+  late final _moving = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 420),
+  );
   final _gapTile = GlobalKey();
 
   /// Whether Kancil has left the greeting card to fetch a note.
@@ -101,6 +109,7 @@ class _NotesListScreenState extends State<NotesListScreen>
     _lifecycle.dispose();
     _todo.dispose();
     _gap.dispose();
+    _moving.dispose();
     _query.dispose();
     _searchFocus.dispose();
     super.dispose();
@@ -181,6 +190,7 @@ class _NotesListScreenState extends State<NotesListScreen>
       );
     }
     await closed.future.timeout(const Duration(seconds: 5), onTimeout: () {});
+    if (mounted) await _playMove();
     if (firstNote && mounted && (_notes?.isEmpty ?? false)) {
       setState(() {
         _notes = [note];
@@ -382,12 +392,27 @@ class _NotesListScreenState extends State<NotesListScreen>
   }) {
     final notes = _notes;
     if (notes == null || (!deleted && !changed)) return;
+    final from = notes.indexWhere((n) => n.id == note.id);
     setState(() {
       notes.removeWhere((n) => n.id == note.id);
       if (deleted || (isNew && note.isBlank)) return;
       note.updated = DateTime.now();
       notes.insert(0, note);
+      // A note that moves up is shown in both places until the note screen
+      // has closed, then slides up: see [_playMove].
+      if (from > 0 && !MediaQuery.disableAnimationsOf(context)) {
+        _move = _Move(note.id, from);
+        _moving.value = 0;
+      }
     });
+  }
+
+  /// Closes the moved note's old place as its new one at the top opens.
+  Future<void> _playMove() async {
+    final move = _move;
+    if (move == null) return;
+    await _moving.animateTo(1, curve: Curves.easeInOut);
+    if (mounted && identical(_move, move)) setState(() => _move = null);
   }
 
   Widget _content(List<Note>? notes) {
@@ -404,40 +429,61 @@ class _NotesListScreenState extends State<NotesListScreen>
         : notes == null
         ? const Center(child: CircularProgressIndicator())
         : notes.isEmpty
-        ? _EmptyState(mascotKey: _restingKancil, top: _todoCard())
+        ? _EmptyState(mascotKey: _restingKancil, top: _TodoBlock(_todoCard()))
         : _list(notes);
   }
 
   Widget _todoCard() => QuickTodoCard(todo: _todo);
 
   Widget _list(List<Note> notes, {bool hideMascot = false}) {
+    final move = _move;
+    // While a note moves up, its old place stays as a copy that closes.
+    final moveFrom = move == null ? -1 : move.from;
+    final rows = notes.length + (moveFrom >= 0 ? 1 : 0);
     return ListView.builder(
       padding: const EdgeInsets.only(bottom: 96),
-      // The greeting and the to-do card come first, then one tile per note.
-      itemCount: notes.length + 2,
+      // The greeting with the to-do list comes first, then a label and one
+      // tile per note.
+      itemCount: rows + 2,
       itemBuilder: (context, i) {
         if (i == 0) {
-          return _Greeting(
-            noteCount: notes.where((n) => !_isPending(n.id)).length,
-            mascotKey: _greetingKancil,
-            hideMascot: hideMascot,
-            mascotAway: _kancilOut,
+          return ListenableBuilder(
+            listenable: _todo,
+            builder: (context, _) => _Greeting(
+              noteCount: notes.where((n) => !_isPending(n.id)).length,
+              openTasks: _todo.open.length,
+              mascotKey: _greetingKancil,
+              hideMascot: hideMascot,
+              mascotAway: _kancilOut,
+              below: _todoCard(),
+            ),
           );
         }
-        if (i == 1) return _todoCard();
-        final note = notes[i - 2];
+        if (i == 1) return const _SectionLabel('Notes');
+        var row = i - 2;
+        if (moveFrom >= 0 && row == moveFrom + 1) {
+          final note = notes.first;
+          return SizeTransition(
+            key: ValueKey('${note.id}-old'),
+            sizeFactor: ReverseAnimation(_moving),
+            alignment: Alignment.topCenter,
+            child: _NoteTile(note: note, onTap: () => _open(note)),
+          );
+        }
+        if (moveFrom >= 0 && row > moveFrom + 1) row--;
+        final note = notes[row];
         final closing = _isInList(note.id);
-        Widget tile = _NoteTile(
+        final Widget tile = _NoteTile(
           key: closing ? _gapTile : null,
           note: note,
           onTap: () => _open(note),
         );
-        // Each tile has the divider above it, so that both close up
-        // together when a note is deleted.
-        if (i > 2) {
-          tile = Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [const Divider(height: 1), tile],
+        if (move != null && move.id == note.id) {
+          return SizeTransition(
+            key: ValueKey(note.id),
+            sizeFactor: _moving,
+            alignment: Alignment.bottomCenter,
+            child: tile,
           );
         }
         if (!closing) return KeyedSubtree(key: ValueKey(note.id), child: tile);
@@ -469,7 +515,7 @@ class _NotesListScreenState extends State<NotesListScreen>
         emptyState: ({required hideMascot}) => _EmptyState(
           mascotKey: _restingKancil,
           hideMascot: hideMascot,
-          top: _todoCard(),
+          top: _TodoBlock(_todoCard()),
         ),
         list: ({required hideMascot}) => _list(notes, hideMascot: hideMascot),
         onDone: () => setState(() => _wakingUp = false),
@@ -556,10 +602,9 @@ class _NotesListScreenState extends State<NotesListScreen>
     final String state;
     if (searchTerms(query).isEmpty) {
       state = 'search-all';
-      child = ListView.separated(
-        padding: const EdgeInsets.only(bottom: 32),
+      child = ListView.builder(
+        padding: const EdgeInsets.only(top: 8, bottom: 32),
         itemCount: shown.length,
-        separatorBuilder: (_, _) => const Divider(height: 1),
         itemBuilder: (context, i) => _NoteTile(
           key: ValueKey(shown[i].id),
           note: shown[i],
@@ -573,11 +618,9 @@ class _NotesListScreenState extends State<NotesListScreen>
         child = _NoMatches(query: query.trim());
       } else {
         state = 'search-hits';
-        child = ListView.separated(
+        child = ListView.builder(
           padding: const EdgeInsets.only(bottom: 32),
           itemCount: hits.length + 1,
-          separatorBuilder: (_, i) =>
-              i == 0 ? const SizedBox.shrink() : const Divider(height: 1),
           itemBuilder: (context, i) {
             if (i == 0) return _HitCount(count: hits.length);
             final hit = hits[i - 1];
@@ -667,12 +710,20 @@ class _Deletion {
 class _Greeting extends StatelessWidget {
   const _Greeting({
     required this.noteCount,
+    this.openTasks = 0,
     this.mascotKey,
     this.hideMascot = false,
     this.mascotAway = false,
+    this.below,
   });
 
   final int noteCount;
+
+  /// How many to-do tasks are not ticked yet.
+  final int openTasks;
+
+  /// Shown inside the greeting, under it: the to-do list.
+  final Widget? below;
 
   /// Fades Kancil out while it's off fetching a deleted note.
   final bool mascotAway;
@@ -692,47 +743,135 @@ class _Greeting extends StatelessWidget {
           color: colors.surfaceContainerHigh,
           borderRadius: BorderRadius.circular(24),
         ),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 16, 12, 12),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        greetingFor(DateTime.now()),
-                        style: theme.textTheme.titleLarge,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: EdgeInsets.fromLTRB(20, 16, 12, below == null ? 12 : 4),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            greetingFor(DateTime.now()),
+                            style: theme.textTheme.titleLarge,
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            _summary(),
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: colors.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
                       ),
-                      const SizedBox(height: 4),
-                      Text(
-                        noteCount == 1
-                            ? 'You have 1 note.'
-                            : 'You have $noteCount notes.',
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: colors.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
-                ),
+                  const SizedBox(width: 8),
+                  Opacity(
+                    key: mascotKey,
+                    opacity: hideMascot ? 0 : 1,
+                    child: AnimatedOpacity(
+                      opacity: mascotAway ? 0 : 1,
+                      duration: const Duration(milliseconds: 250),
+                      child: const KancilMascot(width: 112),
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(width: 8),
-              Opacity(
-                key: mascotKey,
-                opacity: hideMascot ? 0 : 1,
-                child: AnimatedOpacity(
-                  opacity: mascotAway ? 0 : 1,
-                  duration: const Duration(milliseconds: 250),
-                  child: const KancilMascot(width: 112),
-                ),
+            ),
+            if (below != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+                child: below,
               ),
-            ],
-          ),
+          ],
         ),
+      ),
+    );
+  }
+
+  /// "You have 3 notes.", or "3 notes · 2 to do" with tasks left.
+  String _summary() {
+    if (openTasks == 0) {
+      return noteCount == 1 ? 'You have 1 note.' : 'You have $noteCount notes.';
+    }
+    final notes = noteCount == 1 ? '1 note' : '$noteCount notes';
+    return '$notes · $openTasks to do';
+  }
+}
+
+/// The to-do list on its own, in the greeting's colours: on the empty home
+/// screen, where there is no greeting.
+class _TodoBlock extends StatelessWidget {
+  const _TodoBlock(this.child);
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: Theme.of(context).colorScheme.surfaceContainerHigh,
+          borderRadius: BorderRadius.circular(24),
+        ),
+        child: Padding(padding: const EdgeInsets.all(8), child: child),
+      ),
+    );
+  }
+}
+
+/// A small heading over a part of the list, such as "Notes".
+class _SectionLabel extends StatelessWidget {
+  const _SectionLabel(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(32, 4, 32, 8),
+      child: Text(
+        text,
+        style: theme.textTheme.labelLarge?.copyWith(
+          color: theme.colorScheme.onSurfaceVariant,
+        ),
+      ),
+    );
+  }
+}
+
+/// A note moving up to the top of the list, from its place [from].
+class _Move {
+  _Move(this.id, this.from);
+
+  final String id;
+  final int from;
+}
+
+/// A note's tile: a rounded card on the list's 16-pixel edges.
+class _TileFrame extends StatelessWidget {
+  const _TileFrame({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+      child: Material(
+        color: Theme.of(context).colorScheme.surfaceContainerLowest,
+        borderRadius: BorderRadius.circular(16),
+        clipBehavior: Clip.antiAlias,
+        child: child,
       ),
     );
   }
@@ -754,20 +893,22 @@ class _NoteTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final preview = note.preview;
-    return ListTile(
-      title: Text(
-        note.displayTitle,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
+    return _TileFrame(
+      child: ListTile(
+        title: Text(
+          note.displayTitle,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+        subtitle: preview.isEmpty
+            ? null
+            : Text(preview, maxLines: 2, overflow: TextOverflow.ellipsis),
+        trailing: Text(
+          formatShortDate(note.updated),
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+        onTap: onTap,
       ),
-      subtitle: preview.isEmpty
-          ? null
-          : Text(preview, maxLines: 2, overflow: TextOverflow.ellipsis),
-      trailing: Text(
-        formatShortDate(note.updated),
-        style: Theme.of(context).textTheme.bodySmall,
-      ),
-      onTap: onTap,
     );
   }
 }
@@ -782,7 +923,7 @@ class _HitCount extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+      padding: const EdgeInsets.fromLTRB(32, 12, 32, 8),
       child: Text(
         count == 1 ? '1 note' : '$count notes',
         style: theme.textTheme.labelLarge?.copyWith(
@@ -812,26 +953,28 @@ class _SearchHitTile extends StatelessWidget {
     final note = hit.note;
     final snippet = hit.snippet;
     final preview = note.preview;
-    return ListTile(
-      title: Text.rich(
-        highlighted(note.displayTitle, hit.titleMatches, mark),
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
+    return _TileFrame(
+      child: ListTile(
+        title: Text.rich(
+          highlighted(note.displayTitle, hit.titleMatches, mark),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+        subtitle: snippet != null
+            ? Text.rich(
+                highlighted(snippet, hit.snippetMatches, mark),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              )
+            : preview.isEmpty
+            ? null
+            : Text(preview, maxLines: 2, overflow: TextOverflow.ellipsis),
+        trailing: Text(
+          formatShortDate(note.updated),
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+        onTap: onTap,
       ),
-      subtitle: snippet != null
-          ? Text.rich(
-              highlighted(snippet, hit.snippetMatches, mark),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-            )
-          : preview.isEmpty
-          ? null
-          : Text(preview, maxLines: 2, overflow: TextOverflow.ellipsis),
-      trailing: Text(
-        formatShortDate(note.updated),
-        style: Theme.of(context).textTheme.bodySmall,
-      ),
-      onTap: onTap,
     );
   }
 }

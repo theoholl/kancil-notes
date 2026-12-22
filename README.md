@@ -23,7 +23,8 @@ JSON file on your device.
 ## What works today
 
 - A list of notes, most recently changed first, with Kancil, an origami
-  mouse-deer, greeting you at the top (and filling the empty list)
+  mouse-deer, greeting you at the top (and filling the empty list). Each
+  note is a rounded tile, and a note you change slides up to the top
 - Opening a note shows its title and blocks
 - Text blocks, edited with Flutter's standard text field; a block can
   hold several paragraphs
@@ -67,9 +68,10 @@ JSON file on your device.
   note. Notes with the words in their title come first, and the words are
   marked in each result. When nothing matches, Kancil sniffs around for it
   (standing still, nose down, with reduced motion)
-- A quick to-do list on the home screen: the To do card under the greeting
+- A quick to-do list on the home screen: the To do list inside the greeting
   holds tasks that don't need a note of their own. Type in "Add a task" and
-  press Enter to add one (the field stays ready for the next). A ticked task
+  press Enter to add one (the field stays ready for the next, and the new
+  task slides in). A ticked task
   stays a moment, struck through, then fades away; tick it off again in that
   moment to keep it. Swipe a task aside to delete it, and "Clear done" takes
   the ticked tasks out (both with undo). Tap the header to fold the card to

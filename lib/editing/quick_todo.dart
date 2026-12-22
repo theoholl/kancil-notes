@@ -138,6 +138,20 @@ class QuickTodo extends ChangeNotifier {
     return next;
   }
 
+  /// Moves [item] to just [before] another item, or else just [after] one.
+  void move(ChecklistItem item, {ChecklistItem? before, ChecklistItem? after}) {
+    final items = _list?.items;
+    if (items == null || !items.remove(item)) return;
+    final target = before ?? after;
+    final index = target == null ? -1 : items.indexOf(target);
+    if (index < 0) {
+      items.add(item);
+    } else {
+      items.insert(before != null ? index : index + 1, item);
+    }
+    _changed();
+  }
+
   /// Takes [item] out of the list if its text is blank, with nothing to
   /// undo. Returns whether it did.
   bool removeBlank(ChecklistItem item) {

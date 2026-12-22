@@ -42,8 +42,9 @@ JSON file on your device.
   bar shows its address, which opens it, and buttons to edit or remove it
 - Checklist blocks: Enter adds an item (splitting the text at the cursor),
   Backspace on an empty item removes it, empty items go when you leave the
-  checklist, ticked items are struck through, and pressing and holding a
-  checkbox drags its item to a new place
+  checklist, ticked items are struck through, pressing and holding a
+  checkbox drags its item to a new place, and swiping an item aside
+  deletes it (with undo)
 - Image blocks: take a photo, or choose one or several pictures from the
   gallery. One picture shows at the full width of the note (tall pictures
   are capped in height). Two share the width as square halves; three or
@@ -87,7 +88,8 @@ JSON file on your device.
   press Enter to add one (the field stays ready for the next, and the new
   task slides in). Tap a task to edit it: as in a note's checklist, Enter
   adds a task below and Backspace on an empty one removes it, long tasks
-  wrap, and a task left blank goes. A ticked task
+  wrap, and a task left blank goes. Press and hold a task's checkbox to
+  drag it to a new place. A ticked task
   stays a moment, struck through, then fades away; tick it off again in that
   moment to keep it. Swipe a task aside to delete it. "Show done" lists the
   ticked tasks under the others, to untick one or clear them all (deleting

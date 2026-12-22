@@ -1225,6 +1225,53 @@ void checklistTests() {
       );
     });
 
+    testWidgets('swiping an item deletes it, with undo', (tester) async {
+      store = MemoryNoteStore();
+      await store.save(
+        Note(
+          id: 'c1',
+          title: 'Shop',
+          blocks: [
+            ChecklistBlock(
+              items: [
+                ChecklistItem(text: 'Milk'),
+                ChecklistItem(text: 'Bread'),
+              ],
+            ),
+          ],
+        ),
+      );
+      await tester.pumpWidget(KancilApp(store: store));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Shop'));
+      await tester.pumpAndSettle();
+
+      await tester.drag(find.text('Milk'), const Offset(-500, 0));
+      await tester.pumpAndSettle();
+      expect(find.text('Milk'), findsNothing);
+      expect(find.text('Item deleted'), findsOneWidget);
+      await waitForSave(tester);
+      expect(savedItems(store, 'c1').map((i) => i['text']), ['Bread']);
+
+      await tester.tap(find.text('Undo'));
+      await waitForSave(tester);
+      expect(find.text('Milk'), findsOneWidget);
+      expect(savedItems(store, 'c1').map((i) => i['text']), ['Milk', 'Bread']);
+    });
+
+    testWidgets('tapping an item puts the cursor in it', (tester) async {
+      await newChecklist(tester);
+      await tester.enterText(checklistFields().first, 'Milk');
+      FocusManager.instance.primaryFocus!.unfocus();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Milk'));
+      await tester.pump();
+      expect(
+        tester.widget<TextField>(checklistFields().first).focusNode!.hasFocus,
+        isTrue,
+      );
+    });
+
     testWidgets('a new note with an empty checklist is not kept', (
       tester,
     ) async {

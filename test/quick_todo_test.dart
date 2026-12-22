@@ -204,6 +204,51 @@ void main() {
     expect(tester.getSize(add).height, greaterThan(before));
   });
 
+  testWidgets('holding a checkbox drags the task to a new place', (
+    tester,
+  ) async {
+    final store = storeWithTodo([
+      ('Water plants', false),
+      ('Feed cat', false),
+      ('Call Ibu', false),
+    ]);
+    await tester.pumpWidget(KancilApp(store: store));
+    await tester.pumpAndSettle();
+    final drag = await tester.startGesture(
+      tester.getCenter(checkboxOf('Water plants')),
+    );
+    await tester.pump(const Duration(milliseconds: 600));
+    for (var i = 0; i < 10; i++) {
+      await drag.moveBy(const Offset(0, 12));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await drag.up();
+    await tester.pumpAndSettle();
+    await waitForSave(tester);
+    final tasks = savedTasks(store);
+    expect(tasks.first.$1, isNot('Water plants'));
+    expect(tasks.map((t) => t.$1).toSet(), {
+      'Water plants',
+      'Feed cat',
+      'Call Ibu',
+    });
+    expect(tasks.every((t) => !t.$2), isTrue, reason: 'holding must not tick');
+  });
+
+  testWidgets('a swiped task stays inside the card', (tester) async {
+    await tester.pumpWidget(
+      KancilApp(store: storeWithTodo([('Water plants', false)])),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.ancestor(
+        of: find.byType(Dismissible),
+        matching: find.byType(ClipRRect),
+      ),
+      findsWidgets,
+    );
+  });
+
   testWidgets('is not counted or listed as a note', (tester) async {
     await tester.pumpWidget(
       KancilApp(store: storeWithTodo([('Water plants', false)], other: 'Trip')),

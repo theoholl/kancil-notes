@@ -2,13 +2,16 @@
 // Copyright (C) 2026 The Kancil authors.
 // Licensed under the GNU General Public License version 3. See LICENSE.
 
+import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart'
     hide ReorderableList, ReorderableDelayedDragStartListener;
 
 import '../../models/block.dart';
 import '../reorder/reorderable_list.dart';
+import '../undo_bar.dart';
 import 'lifted.dart';
+import 'tap_to_edit.dart';
 
 /// Edits a checklist block: one row per item, each with a checkbox and its
 /// own standard text field.
@@ -16,7 +19,8 @@ import 'lifted.dart';
 /// Enter adds an item below (taking any text after the cursor with it), and
 /// Backspace on an empty item removes it and moves to the item above. Empty
 /// items go when the cursor leaves the checklist. Press and hold an item's
-/// checkbox to drag the item to a new place.
+/// checkbox to drag the item to a new place, and swipe an item aside to
+/// delete it.
 class ChecklistBlockEditor extends StatefulWidget {
   const ChecklistBlockEditor({
     super.key,
@@ -128,6 +132,42 @@ class _ChecklistBlockEditorState extends State<ChecklistBlockEditor> {
     return true;
   }
 
+  /// Deletes [item], offering to undo it.
+  void _delete(ChecklistItem item) {
+    final index = _items.indexOf(item);
+    if (index < 0) return;
+    setState(() {
+      _items.removeAt(index);
+      // A checklist always has an item.
+      if (_items.isEmpty) _items.add(ChecklistItem());
+    });
+    _forget(item);
+    widget.onChanged();
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(
+      SnackBar(
+        content: const Text('Item deleted'),
+        persist: keepUndoBar(context),
+        showCloseIcon: keepUndoBar(context),
+        duration: const Duration(seconds: 5),
+        action: SnackBarAction(
+          label: 'Undo',
+          onPressed: () {
+            if (!mounted) return;
+            setState(() {
+              if (_items.length == 1 && _items.first.text.trim().isEmpty) {
+                _forget(_items.removeAt(0));
+              }
+              _items.insert(index.clamp(0, _items.length), item);
+            });
+            widget.onChanged();
+          },
+        ),
+      ),
+    );
+  }
+
   /// Removes the empty items, keeping one if all are empty, since a
   /// checklist always has an item.
   void _removeEmptyItems() {
@@ -180,21 +220,38 @@ class _ChecklistBlockEditorState extends State<ChecklistBlockEditor> {
         ),
         itemBuilder: (context, i) {
           final item = _items[i];
-          return _ItemRow(
+          return ClipRRect(
             key: ValueKey(item.id),
-            index: i,
-            item: item,
-            controller: _controller(item),
-            focusNode: _focusNode(item),
-            onChecked: (value) {
-              setState(() => item.checked = value);
-              widget.onChanged();
-            },
-            onChanged: (value) {
-              item.text = value;
-              widget.onChanged();
-            },
-            onSubmitted: () => _onSubmitted(item),
+            // A swiped item stays inside the block.
+            borderRadius: BorderRadius.circular(12),
+            child: Dismissible(
+              key: ValueKey(item.id),
+              onDismissed: (_) => _delete(item),
+              background: swipeToDeleteBackground(
+                context,
+                Alignment.centerLeft,
+              ),
+              secondaryBackground: swipeToDeleteBackground(
+                context,
+                Alignment.centerRight,
+              ),
+              child: _ItemRow(
+                index: i,
+                item: item,
+                controller: _controller(item),
+                focusNode: _focusNode(item),
+                onChecked: (value) {
+                  setState(() => item.checked = value);
+                  widget.onChanged();
+                },
+                onChanged: (value) {
+                  item.text = value;
+                  widget.onChanged();
+                },
+                onSubmitted: () => _onSubmitted(item),
+                onDelete: () => _delete(item),
+              ),
+            ),
           );
         },
       ),
@@ -204,7 +261,6 @@ class _ChecklistBlockEditorState extends State<ChecklistBlockEditor> {
 
 class _ItemRow extends StatelessWidget {
   const _ItemRow({
-    super.key,
     required this.index,
     required this.item,
     required this.controller,
@@ -212,6 +268,7 @@ class _ItemRow extends StatelessWidget {
     required this.onChecked,
     required this.onChanged,
     required this.onSubmitted,
+    required this.onDelete,
   });
 
   final int index;
@@ -221,6 +278,10 @@ class _ItemRow extends StatelessWidget {
   final ValueChanged<bool> onChecked;
   final ValueChanged<String> onChanged;
   final VoidCallback onSubmitted;
+
+  /// Deletes the item. A swipe does it too, but screen readers and Switch
+  /// Access need a named action instead.
+  final VoidCallback onDelete;
 
   @override
   Widget build(BuildContext context) {
@@ -237,6 +298,9 @@ class _ItemRow extends StatelessWidget {
             valueListenable: controller,
             builder: (context, value, child) => Semantics(
               label: value.text.trim().isEmpty ? 'Empty item' : value.text,
+              customSemanticsActions: {
+                const CustomSemanticsAction(label: 'Delete item'): onDelete,
+              },
               child: child,
             ),
             child: Checkbox(
@@ -246,30 +310,34 @@ class _ItemRow extends StatelessWidget {
           ),
         ),
         Expanded(
-          child: TextField(
-            controller: controller,
+          child: TapToEdit(
             focusNode: focusNode,
-            // Wraps long items, but Enter adds a new item instead of a line.
-            maxLines: null,
-            keyboardType: TextInputType.text,
-            textInputAction: TextInputAction.next,
-            textCapitalization: TextCapitalization.sentences,
-            style: item.checked
-                ? style?.copyWith(
-                    decoration: TextDecoration.lineThrough,
-                    color: theme.colorScheme.onSurfaceVariant,
-                  )
-                : style,
-            decoration: const InputDecoration(
-              hintText: 'List item',
-              border: InputBorder.none,
-              isDense: true,
-              contentPadding: EdgeInsets.fromLTRB(0, 12, 12, 12),
+            controller: controller,
+            child: TextField(
+              controller: controller,
+              focusNode: focusNode,
+              // Wraps long items, but Enter adds a new item instead of a line.
+              maxLines: null,
+              keyboardType: TextInputType.text,
+              textInputAction: TextInputAction.next,
+              textCapitalization: TextCapitalization.sentences,
+              style: item.checked
+                  ? style?.copyWith(
+                      decoration: TextDecoration.lineThrough,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    )
+                  : style,
+              decoration: const InputDecoration(
+                hintText: 'List item',
+                border: InputBorder.none,
+                isDense: true,
+                contentPadding: EdgeInsets.fromLTRB(0, 12, 12, 12),
+              ),
+              onChanged: onChanged,
+              onSubmitted: (_) => onSubmitted(),
+              // Keep the keyboard open; focus moves to the new item.
+              onEditingComplete: () {},
             ),
-            onChanged: onChanged,
-            onSubmitted: (_) => onSubmitted(),
-            // Keep the keyboard open; focus moves to the new item.
-            onEditingComplete: () {},
           ),
         ),
       ],

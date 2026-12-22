@@ -1065,6 +1065,17 @@ void checklistTests() {
       ]);
     });
 
+    testWidgets('each checkbox is named after its item', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await newChecklist(tester);
+      final box = find.byType(Checkbox).first;
+      expect(tester.getSemantics(box).label, 'Empty item');
+      await tester.enterText(checklistFields().first, 'Milk');
+      await tester.pump();
+      expect(tester.getSemantics(box).label, 'Milk');
+      semantics.dispose();
+    });
+
     testWidgets('Enter in the middle splits the item', (tester) async {
       await newChecklist(tester);
       await tester.enterText(checklistFields().first, 'MilkBread');

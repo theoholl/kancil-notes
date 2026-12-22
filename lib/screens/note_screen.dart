@@ -26,6 +26,7 @@ import '../widgets/blocks/lifted.dart';
 import '../widgets/blocks/note_editing_scope.dart';
 import '../widgets/blocks/table_block_editor.dart';
 import '../widgets/blocks/styled_text_controller.dart';
+import '../widgets/undo_bar.dart';
 
 /// Shows one note as a title and a reorderable list of blocks.
 ///
@@ -253,9 +254,10 @@ class _NoteScreenState extends State<NoteScreen> {
               ? 'Picture deleted'
               : 'Block deleted',
         ),
-        // A snack bar with an action stays until dismissed unless told
-        // otherwise; this one should go away on its own.
-        persist: false,
+        // Goes away by itself, unless a screen reader needs time to
+        // reach Undo.
+        persist: keepUndoBar(context),
+        showCloseIcon: keepUndoBar(context),
         duration: const Duration(seconds: 4),
         action: SnackBarAction(
           label: 'Undo',

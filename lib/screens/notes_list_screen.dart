@@ -18,6 +18,7 @@ import '../search/note_search.dart';
 import '../widgets/quick_todo_card.dart';
 import 'note_screen.dart';
 import '../mascot/wake_up_transition.dart';
+import '../widgets/undo_bar.dart';
 
 /// The home screen: every note, most recently changed first.
 class NotesListScreen extends StatefulWidget {
@@ -253,9 +254,10 @@ class _NotesListScreenState extends State<NotesListScreen>
     final bar = messenger.showSnackBar(
       SnackBar(
         content: const Text('Note deleted'),
-        // Tapping Undo isn't the only way to close it: it goes by
-        // itself, as with other short messages.
-        persist: false,
+        // Goes away by itself, unless a screen reader needs time to
+        // reach Undo.
+        persist: keepUndoBar(context),
+        showCloseIcon: keepUndoBar(context),
         duration: const Duration(seconds: 5),
         action: SnackBarAction(label: 'Undo', onPressed: () => _undo(note)),
       ),

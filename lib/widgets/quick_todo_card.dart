@@ -4,10 +4,12 @@
 
 import 'dart:async';
 
+import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:material_ui/material_ui.dart';
 
 import '../editing/quick_todo.dart';
 import '../models/block.dart';
+import 'undo_bar.dart';
 
 /// The quick to-do list on the home screen: the tasks not ticked yet, a
 /// line to add one, and a header that folds the card up.
@@ -117,7 +119,8 @@ class _QuickTodoCardState extends State<QuickTodoCard> {
     messenger.showSnackBar(
       SnackBar(
         content: Text(message),
-        persist: false,
+        persist: keepUndoBar(context),
+        showCloseIcon: keepUndoBar(context),
         duration: const Duration(seconds: 5),
         action: SnackBarAction(label: 'Undo', onPressed: undo),
       ),
@@ -167,6 +170,7 @@ class _QuickTodoCardState extends State<QuickTodoCard> {
           child: _TaskRow(
             item: item,
             onChanged: (checked) => _toggle(item, checked),
+            onDelete: () => _delete(item),
           ),
         ),
       ),
@@ -305,36 +309,54 @@ Widget _swipeBackground(ColorScheme colors, Alignment alignment) => Container(
 
 /// One task: a checkbox and its text, struck through once ticked.
 class _TaskRow extends StatelessWidget {
-  const _TaskRow({required this.item, required this.onChanged});
+  const _TaskRow({
+    required this.item,
+    required this.onChanged,
+    required this.onDelete,
+  });
 
   final ChecklistItem item;
   final ValueChanged<bool> onChanged;
+
+  /// Deletes the task. A swipe does it too, but screen readers and Switch
+  /// Access need a named action instead.
+  final VoidCallback onDelete;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    return InkWell(
-      borderRadius: BorderRadius.circular(12),
-      onTap: () => onChanged(!item.checked),
-      child: Row(
-        children: [
-          Checkbox(
-            value: item.checked,
-            visualDensity: VisualDensity.compact,
-            onChanged: (v) => onChanged(v ?? false),
-          ),
-          Expanded(
-            child: AnimatedDefaultTextStyle(
-              duration: const Duration(milliseconds: 150),
-              style: theme.textTheme.bodyLarge!.copyWith(
-                color: item.checked ? colors.outline : colors.onSurface,
-                decoration: item.checked ? TextDecoration.lineThrough : null,
+    // One stop for screen readers: "Buy palm sugar, checkbox, not checked".
+    return MergeSemantics(
+      child: Semantics(
+        customSemanticsActions: {
+          const CustomSemanticsAction(label: 'Delete task'): onDelete,
+        },
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: () => onChanged(!item.checked),
+          child: Row(
+            children: [
+              Checkbox(
+                value: item.checked,
+                visualDensity: VisualDensity.compact,
+                onChanged: (v) => onChanged(v ?? false),
               ),
-              child: Text(item.text),
-            ),
+              Expanded(
+                child: AnimatedDefaultTextStyle(
+                  duration: const Duration(milliseconds: 150),
+                  style: theme.textTheme.bodyLarge!.copyWith(
+                    color: item.checked ? colors.outline : colors.onSurface,
+                    decoration: item.checked
+                        ? TextDecoration.lineThrough
+                        : null,
+                  ),
+                  child: Text(item.text),
+                ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }

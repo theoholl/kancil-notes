@@ -204,9 +204,17 @@ class _ItemRow extends StatelessWidget {
         // Tap to tick; press and hold to drag the item.
         ReorderableDelayedDragStartListener(
           index: index,
-          child: Checkbox(
-            value: item.checked,
-            onChanged: (value) => onChecked(value ?? false),
+          // Names the item it ticks, for screen readers.
+          child: ValueListenableBuilder(
+            valueListenable: controller,
+            builder: (context, value, child) => Semantics(
+              label: value.text.trim().isEmpty ? 'Empty item' : value.text,
+              child: child,
+            ),
+            child: Checkbox(
+              value: item.checked,
+              onChanged: (value) => onChecked(value ?? false),
+            ),
           ),
         ),
         Expanded(

@@ -6,11 +6,12 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart' show Drag;
-import 'package:flutter/services.dart' show HapticFeedback;
+import 'package:flutter/services.dart' show HapticFeedback, LogicalKeyboardKey;
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../models/block.dart';
+import '../undo_bar.dart';
 
 /// Reads the bytes of a picture by its file name in the note store.
 typedef ImageLoader = Future<Uint8List?> Function(String file);
@@ -665,6 +666,28 @@ class _ImageViewerState extends State<ImageViewer> {
     );
   }
 
+  /// Turns to the picture [by] places on, if there is one: for the
+  /// previous and next buttons, the arrow keys and screen readers, which
+  /// can't make the swipe.
+  void _turn(int by) {
+    final to = _index + by;
+    if (to < 0 || to >= _images.length || !_pages.hasClients) return;
+    // Counted from here at once, so that a second press during the
+    // animation goes one further.
+    setState(() => _index = to);
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _pages.jumpToPage(to);
+    } else {
+      unawaited(
+        _pages.animateToPage(
+          to,
+          duration: const Duration(milliseconds: 250),
+          curve: Curves.easeOut,
+        ),
+      );
+    }
+  }
+
   /// Asks for more pictures, then shows the first new one.
   Future<void> _addImages() async {
     final before = _images.length;
@@ -699,7 +722,8 @@ class _ImageViewerState extends State<ImageViewer> {
     messenger.showSnackBar(
       SnackBar(
         content: const Text('Picture removed'),
-        persist: false,
+        persist: keepUndoBar(context),
+        showCloseIcon: keepUndoBar(context),
         duration: const Duration(seconds: 4),
         action: SnackBarAction(
           label: 'Undo',
@@ -723,6 +747,32 @@ class _ImageViewerState extends State<ImageViewer> {
     final theme = Theme.of(context);
     final caption = widget.block.caption.trim();
     final count = _images.length;
+    // With TalkBack or Switch Access a swipe can't turn the page, so the
+    // viewer shows buttons for it.
+    final showArrows = count > 1 && MediaQuery.accessibleNavigationOf(context);
+    String pictureLabel(int i) => [
+      if (count > 1) 'Picture ${i + 1} of $count' else 'Picture',
+      if (caption.isNotEmpty) caption,
+    ].join(', ');
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.arrowLeft): () => _turn(-1),
+        const SingleActivator(LogicalKeyboardKey.arrowRight): () => _turn(1),
+      },
+      child: Focus(
+        autofocus: true,
+        child: _viewer(theme, caption, count, showArrows, pictureLabel),
+      ),
+    );
+  }
+
+  Widget _viewer(
+    ThemeData theme,
+    String caption,
+    int count,
+    bool showArrows,
+    String Function(int) pictureLabel,
+  ) {
     return Scaffold(
       backgroundColor: Colors.black,
       // Fills the screen even when nothing but the top bar sets its size.
@@ -745,12 +795,19 @@ class _ImageViewerState extends State<ImageViewer> {
                   onPageChanged: (i) => setState(() => _index = i),
                   itemBuilder: (context, i) {
                     final item = _images[i];
-                    return _ZoomablePicture(
-                      key: ValueKey(item.file),
-                      bytes: widget.loadImage(item.file),
-                      heroTag: widget.heroTag(item),
-                      onSwipe: _swipeBy,
-                      onSwipeEnd: _settlePage,
+                    return Semantics(
+                      image: true,
+                      label: pictureLabel(i),
+                      // A screen reader's scroll gesture turns the page.
+                      onScrollLeft: i < count - 1 ? () => _turn(1) : null,
+                      onScrollRight: i > 0 ? () => _turn(-1) : null,
+                      child: _ZoomablePicture(
+                        key: ValueKey(item.file),
+                        bytes: widget.loadImage(item.file),
+                        heroTag: widget.heroTag(item),
+                        onSwipe: _swipeBy,
+                        onSwipeEnd: _settlePage,
+                      ),
                     );
                   },
                 ),
@@ -762,12 +819,15 @@ class _ImageViewerState extends State<ImageViewer> {
                 child: Stack(
                   alignment: Alignment.center,
                   children: [
+                    // The picture's own label says this to screen readers.
                     if (count > 1)
-                      Text(
-                        '${_index + 1} / $count',
-                        key: const Key('image-counter'),
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          color: Colors.white,
+                      ExcludeSemantics(
+                        child: Text(
+                          '${_index + 1} / $count',
+                          key: const Key('image-counter'),
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            color: Colors.white,
+                          ),
                         ),
                       ),
                     Row(
@@ -804,6 +864,26 @@ class _ImageViewerState extends State<ImageViewer> {
                 ),
               ),
             ),
+            if (showArrows)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: _ArrowButton(
+                  key: const Key('previous-picture'),
+                  tooltip: 'Previous picture',
+                  icon: Icons.chevron_left,
+                  onPressed: _index > 0 ? () => _turn(-1) : null,
+                ),
+              ),
+            if (showArrows)
+              Align(
+                alignment: Alignment.centerRight,
+                child: _ArrowButton(
+                  key: const Key('next-picture'),
+                  tooltip: 'Next picture',
+                  icon: Icons.chevron_right,
+                  onPressed: _index < count - 1 ? () => _turn(1) : null,
+                ),
+              ),
             if (caption.isNotEmpty)
               Align(
                 alignment: Alignment.bottomCenter,
@@ -832,6 +912,38 @@ class _ImageViewerState extends State<ImageViewer> {
               ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// A round button on the side of the viewer that turns the page.
+class _ArrowButton extends StatelessWidget {
+  const _ArrowButton({
+    super.key,
+    required this.tooltip,
+    required this.icon,
+    required this.onPressed,
+  });
+
+  final String tooltip;
+  final IconData icon;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.all(8),
+      child: IconButton.filled(
+        tooltip: tooltip,
+        style: IconButton.styleFrom(
+          backgroundColor: Colors.black54,
+          foregroundColor: Colors.white,
+          disabledBackgroundColor: Colors.black26,
+          disabledForegroundColor: Colors.white38,
+        ),
+        icon: Icon(icon),
+        onPressed: onPressed,
       ),
     );
   }

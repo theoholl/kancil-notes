@@ -8,7 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../models/inline_styles.dart';
 import 'styled_text_controller.dart';
 
-/// Bold, italic and link buttons for the text block being edited. When the
+/// Bold, italic, link and bullet buttons for the text block being edited. When the
 /// cursor is in a link, the bar also shows its address, which opens it,
 /// and a button to remove it.
 class FormattingBar extends StatelessWidget {
@@ -78,6 +78,13 @@ class FormattingBar extends StatelessWidget {
                       tooltip: link == null ? 'Add link' : 'Edit link',
                       on: link != null,
                       onPressed: onEditLink,
+                    ),
+                    button(
+                      key: const Key('format-bullets'),
+                      icon: Icons.format_list_bulleted,
+                      tooltip: 'Bulleted list',
+                      on: controller.isBulletLine,
+                      onPressed: controller.toggleBullets,
                     ),
                     if (link != null) ...[
                       const SizedBox(width: 4),

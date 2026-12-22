@@ -4,6 +4,7 @@
 
 import 'dart:math';
 
+import 'bullets.dart';
 import 'inline_styles.dart';
 
 final Random _random = Random();
@@ -62,8 +63,9 @@ Map<String, dynamic> _extra(Map<String, dynamic> json, Set<String> known) => {
     if (!known.contains(e.key)) e.key: e.value,
 };
 
-/// A block of text, which can be partly bold or italic. It is edited with
-/// Flutter's standard text field.
+/// A block of text, which can be partly bold or italic and have bullet
+/// lines (see `bullets.dart`). It is edited with Flutter's standard text
+/// field.
 class TextBlock extends Block {
   TextBlock({
     super.id,
@@ -107,7 +109,7 @@ class TextBlock extends Block {
   bool get isEmpty => text.trim().isEmpty;
 
   @override
-  Iterable<String> get previewLines => text.split('\n');
+  Iterable<String> get previewLines => text.split('\n').map(withoutBullet);
 
   @override
   Map<String, dynamic> toJson() => {

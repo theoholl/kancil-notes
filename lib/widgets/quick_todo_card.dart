@@ -14,6 +14,7 @@ import '../models/block.dart';
 ///
 /// A ticked task stays a moment, struck through, then fades away; ticking
 /// it off again in that moment keeps it. Swiping a task aside deletes it.
+/// "Show done" lists the ticked tasks under the others, to untick or clear.
 class QuickTodoCard extends StatefulWidget {
   const QuickTodoCard({super.key, required this.todo});
 
@@ -39,6 +40,9 @@ class _QuickTodoCardState extends State<QuickTodoCard> {
   /// Ticked tasks fading away, after their time is up.
   final _fading = <ChecklistItem>{};
 
+  /// Whether the ticked tasks show, under the others.
+  bool _showDone = false;
+
   /// The tasks shown so far. One that isn't, such as one just added, slides
   /// in.
   Set<ChecklistItem>? _seen;
@@ -63,6 +67,8 @@ class _QuickTodoCardState extends State<QuickTodoCard> {
     if (_fading.contains(item)) return;
     widget.todo.setChecked(item, checked);
     _lingering.remove(item)?.cancel();
+    // With nothing done left, the done list starts hidden next time.
+    if (widget.todo.doneCount == 0) _showDone = false;
     if (checked) {
       _lingering[item] = Timer(QuickTodoCard.linger, () {
         if (!mounted) return;
@@ -88,6 +94,7 @@ class _QuickTodoCardState extends State<QuickTodoCard> {
     final todo = widget.todo;
     final removed = todo.remove(item);
     if (removed.isEmpty) return;
+    if (todo.doneCount == 0) setState(() => _showDone = false);
     _offerUndo('Task deleted', () => todo.restore(removed));
   }
 
@@ -95,6 +102,7 @@ class _QuickTodoCardState extends State<QuickTodoCard> {
     final todo = widget.todo;
     final removed = todo.clearDone();
     if (removed.isEmpty) return;
+    setState(() => _showDone = false);
     _offerUndo(
       removed.length == 1
           ? '1 task cleared'
@@ -136,10 +144,33 @@ class _QuickTodoCardState extends State<QuickTodoCard> {
       for (final i in tasks)
         if (!i.checked || _lingering.containsKey(i)) i,
     ];
-    final done = todo.doneCount;
+    final doneTasks = [
+      for (final i in tasks)
+        if (i.checked && !_lingering.containsKey(i)) i,
+    ];
+    final showDone = _showDone && doneTasks.isNotEmpty;
     // Tasks already there when the card first shows don't slide in.
     final seen = _seen ??= {...tasks};
     final animate = !MediaQuery.disableAnimationsOf(context);
+
+    Widget taskRow(ChecklistItem item) => AnimatedOpacity(
+      key: ObjectKey(item),
+      opacity: _fading.contains(item) ? 0 : 1,
+      duration: QuickTodoCard.fade,
+      child: Dismissible(
+        key: ObjectKey(item),
+        onDismissed: (_) => _delete(item),
+        background: _swipeBackground(colors, Alignment.centerLeft),
+        secondaryBackground: _swipeBackground(colors, Alignment.centerRight),
+        child: _SlideIn(
+          animate: animate && seen.add(item),
+          child: _TaskRow(
+            item: item,
+            onChanged: (checked) => _toggle(item, checked),
+          ),
+        ),
+      ),
+    );
 
     final String? count = tasks.isEmpty
         ? null
@@ -192,28 +223,7 @@ class _QuickTodoCardState extends State<QuickTodoCard> {
     final body = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final item in shown)
-          AnimatedOpacity(
-            key: ObjectKey(item),
-            opacity: _fading.contains(item) ? 0 : 1,
-            duration: QuickTodoCard.fade,
-            child: Dismissible(
-              key: ObjectKey(item),
-              onDismissed: (_) => _delete(item),
-              background: _swipeBackground(colors, Alignment.centerLeft),
-              secondaryBackground: _swipeBackground(
-                colors,
-                Alignment.centerRight,
-              ),
-              child: _SlideIn(
-                animate: animate && seen.add(item),
-                child: _TaskRow(
-                  item: item,
-                  onChanged: (checked) => _toggle(item, checked),
-                ),
-              ),
-            ),
-          ),
+        for (final item in shown) taskRow(item),
         Row(
           children: [
             const SizedBox(width: 12),
@@ -237,14 +247,27 @@ class _QuickTodoCardState extends State<QuickTodoCard> {
             ),
           ],
         ),
-        if (done > 0 && _lingering.isEmpty)
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton(
-              onPressed: _clearDone,
-              child: Text('Clear $done done'),
-            ),
+        if (doneTasks.isNotEmpty)
+          Row(
+            children: [
+              TextButton.icon(
+                onPressed: () => setState(() => _showDone = !_showDone),
+                icon: AnimatedRotation(
+                  turns: showDone ? 0.5 : 0,
+                  duration: const Duration(milliseconds: 200),
+                  child: const Icon(Icons.expand_more, size: 18),
+                ),
+                label: Text(
+                  showDone ? 'Hide done' : 'Show ${doneTasks.length} done',
+                ),
+              ),
+              const Spacer(),
+              if (showDone)
+                TextButton(onPressed: _clearDone, child: const Text('Clear')),
+            ],
           ),
+        if (showDone)
+          for (final item in doneTasks) taskRow(item),
       ],
     );
 

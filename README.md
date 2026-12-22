@@ -23,7 +23,9 @@ JSON file on your device.
 ## What works today
 
 - A list of notes, most recently changed first, with Kancil, an origami
-  mouse-deer, greeting you at the top (and filling the empty list). Each
+  mouse-deer, greeting you at the top (and filling the empty list). There
+  is no title bar: the app's name and the search button sit at the top of
+  the greeting. Each
   note is a rounded tile, and a note you change slides up to the top
 - Opening a note shows its title and blocks
 - Text blocks, edited with Flutter's standard text field; a block can
@@ -73,8 +75,9 @@ JSON file on your device.
   press Enter to add one (the field stays ready for the next, and the new
   task slides in). A ticked task
   stays a moment, struck through, then fades away; tick it off again in that
-  moment to keep it. Swipe a task aside to delete it, and "Clear done" takes
-  the ticked tasks out (both with undo). Tap the header to fold the card to
+  moment to keep it. Swipe a task aside to delete it. "Show done" lists the
+  ticked tasks under the others, to untick one or clear them all (deleting
+  and clearing both have undo). Tap the header to fold the card to
   one line, which it remembers. Search finds its tasks too
 - Automatic saving, one JSON file per note
 

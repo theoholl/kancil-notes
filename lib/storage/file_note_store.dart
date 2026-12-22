@@ -1,3 +1,7 @@
+// Kancil, a free and open source note app.
+// Copyright (C) 2026 The Kancil authors.
+// Licensed under the GNU General Public License version 3. See LICENSE.
+
 import 'dart:io';
 import 'dart:typed_data';
 

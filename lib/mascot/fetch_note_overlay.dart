@@ -47,7 +47,9 @@ class FetchNoteOverlayState extends State<FetchNoteOverlay>
   Future<void> bringBack(Rect tile, {VoidCallback? onRise}) {
     final from = _show?.frameAt(_time) ?? _Frame.offStage(_size);
     final unfolded = Completer<void>();
-    _play(_Show.bringBack(from, tile, _size), onUnfolded: unfolded.complete);
+    unawaited(
+      _play(_Show.bringBack(from, tile, _size), onUnfolded: unfolded.complete),
+    );
     _onRise = onRise;
     return unfolded.future;
   }

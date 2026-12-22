@@ -1,3 +1,7 @@
+// Kancil, a free and open source note app.
+// Copyright (C) 2026 The Kancil authors.
+// Licensed under the GNU General Public License version 3. See LICENSE.
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart' show Drag;
 import 'package:image_picker/image_picker.dart';
@@ -150,6 +154,8 @@ class ImageBytesCache {
         }
         return loaded;
       } finally {
+        // The removed future is this very one; nothing waits on it here.
+        // ignore: unawaited_futures
         _pending.remove(file);
       }
     });

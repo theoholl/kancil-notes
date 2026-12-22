@@ -1,3 +1,7 @@
+// Kancil, a free and open source note app.
+// Copyright (C) 2026 The Kancil authors.
+// Licensed under the GNU General Public License version 3. See LICENSE.
+
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -47,7 +51,7 @@ class _NotesListScreenState extends State<NotesListScreen>
   @override
   void initState() {
     super.initState();
-    _reload();
+    unawaited(_reload());
   }
 
   @override
@@ -176,21 +180,21 @@ class _NotesListScreenState extends State<NotesListScreen>
     if (!_isPending(id) || !mounted) return;
     final messenger = ScaffoldMessenger.of(context);
     messenger.hideCurrentSnackBar();
-    messenger
-        .showSnackBar(
-          SnackBar(
-            content: const Text('Note deleted'),
-            // Tapping Undo isn't the only way to close it: it goes by
-            // itself, as with other short messages.
-            persist: false,
-            duration: const Duration(seconds: 5),
-            action: SnackBarAction(label: 'Undo', onPressed: () => _undo(note)),
-          ),
-        )
-        .closed
-        .then((_) {
-          if (_isPending(id)) _deleteForGood(id);
-        });
+    final bar = messenger.showSnackBar(
+      SnackBar(
+        content: const Text('Note deleted'),
+        // Tapping Undo isn't the only way to close it: it goes by
+        // itself, as with other short messages.
+        persist: false,
+        duration: const Duration(seconds: 5),
+        action: SnackBarAction(label: 'Undo', onPressed: () => _undo(note)),
+      ),
+    );
+    unawaited(
+      bar.closed.then((_) {
+        if (_isPending(id)) unawaited(_deleteForGood(id));
+      }),
+    );
 
     final tile = MediaQuery.disableAnimationsOf(context) ? null : _tileRect();
     if (tile == null) {

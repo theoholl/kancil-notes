@@ -1,3 +1,7 @@
+// Kancil, a free and open source note app.
+// Copyright (C) 2026 The Kancil authors.
+// Licensed under the GNU General Public License version 3. See LICENSE.
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart'
     hide ReorderableList, ReorderableDelayedDragStartListener;
@@ -91,7 +95,8 @@ class _ChecklistBlockEditorState extends State<ChecklistBlockEditor> {
     final cursor = controller.selection.isValid
         ? controller.selection.baseOffset
         : controller.text.length;
-    final next = setStateAndReturn(() => widget.block.splitItem(index, cursor));
+    late final ChecklistItem next;
+    setState(() => next = widget.block.splitItem(index, cursor));
     controller.text = item.text;
     widget.onChanged();
     _focus(next, offset: 0);
@@ -119,12 +124,6 @@ class _ChecklistBlockEditorState extends State<ChecklistBlockEditor> {
     final target = _items[index > 0 ? index - 1 : 0];
     _focus(target, offset: target.text.length);
     return true;
-  }
-
-  T setStateAndReturn<T>(T Function() action) {
-    late T result;
-    setState(() => result = action());
-    return result;
   }
 
   @override

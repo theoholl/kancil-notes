@@ -114,9 +114,10 @@ more (after deleting an image block or a note) are removed.
 A table lists its cells row by row in `rows`; every row has the same number
 of cells. `header` is left out when the first row is not a header.
 
-Block types and fields that this version does not understand are kept as
-they are when a note is saved, so files written by a newer Kancil are not
-damaged by an older one.
+Block types and fields that this version does not understand, in a block
+or at the top of the note, are kept as they are when a note is saved, so
+files written by a newer Kancil are not damaged by an older one. A note
+whose `version` is newer than this Kancil knows is shown, but not saved.
 
 On Android, notes are stored in the app's own folder (`notes/` inside the app
 documents folder), with pictures in `notes/images/`. The web build keeps the
@@ -148,13 +149,16 @@ APK is signed with a debug key, so Android asks you to allow installing it.
 lib/
   main.dart                  app entry point and theme
   models/                    Note and Block, and their JSON form
-  storage/                   where notes are kept: files, browser, memory
+  storage/                   where notes are kept: files or the browser
+  editing/                   NoteEditor: block changes and saving
   screens/                   notes list and note screen
-  widgets/                   block tile, text block editor, its styled
-                             text controller, the formatting bar, and
-                             the image block with its full-screen viewer,
-                             and the table editor with its bar
-test/                        model, file storage and app tests
+  widgets/blocks/            one editor per block type, the block tile,
+                             the formatting and table bars, and the
+                             full-screen picture viewer
+  widgets/reorder/           Flutter's reorderable list, with one fix
+  mascot/                    Kancil, its animations and the batik
+                             background
+test/                        model, storage, editor and app tests
 ```
 
 ## License

@@ -1,3 +1,7 @@
+// Kancil, a free and open source note app.
+// Copyright (C) 2026 The Kancil authors.
+// Licensed under the GNU General Public License version 3. See LICENSE.
+
 /// Inline styles, such as bold and italic, over the text of a text block.
 ///
 /// In the note file a text block keeps its text as plain text, so older

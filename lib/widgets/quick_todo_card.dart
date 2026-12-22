@@ -139,7 +139,6 @@ class _QuickTodoCardState extends State<QuickTodoCard> {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final todo = widget.todo;
-    final hasNote = todo.note != null;
     final folded = todo.folded;
     final tasks = todo.tasks;
     final open = tasks.where((i) => !i.checked).length;
@@ -184,11 +183,11 @@ class _QuickTodoCardState extends State<QuickTodoCard> {
 
     final header = Semantics(
       container: true,
-      button: hasNote,
-      expanded: hasNote ? !folded : null,
+      button: true,
+      expanded: !folded,
       child: InkWell(
         borderRadius: BorderRadius.circular(12),
-        onTap: hasNote ? () => todo.folded = !folded : null,
+        onTap: () => todo.folded = !folded,
         child: SizedBox(
           height: 48,
           child: Padding(
@@ -210,17 +209,15 @@ class _QuickTodoCardState extends State<QuickTodoCard> {
                       color: colors.onSurfaceVariant,
                     ),
                   ),
-                if (hasNote) ...[
-                  const SizedBox(width: 8),
-                  AnimatedRotation(
-                    turns: folded ? 0.5 : 0,
-                    duration: const Duration(milliseconds: 200),
-                    child: Icon(
-                      Icons.expand_less,
-                      color: colors.onSurfaceVariant,
-                    ),
+                const SizedBox(width: 8),
+                AnimatedRotation(
+                  turns: folded ? 0.5 : 0,
+                  duration: const Duration(milliseconds: 200),
+                  child: Icon(
+                    Icons.expand_less,
+                    color: colors.onSurfaceVariant,
                   ),
-                ],
+                ),
               ],
             ),
           ),

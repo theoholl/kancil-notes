@@ -78,10 +78,10 @@ class BlockTile extends StatelessWidget {
         children: [
           QuickDragStartListener(
             index: index,
-            // Not a Tooltip: its own long press would block dragging.
-            child: Semantics(
-              label: 'Drag handle',
-              hint: 'Hold to move the block',
+            // Hidden from screen readers: they move blocks with the
+            // block's Move up and Move down actions, or the title bar.
+            // (Not a Tooltip either: its long press would block dragging.)
+            child: ExcludeSemantics(
               child: MouseRegion(
                 key: const Key('block-handle'),
                 cursor: SystemMouseCursors.grab,

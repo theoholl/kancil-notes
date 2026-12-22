@@ -182,43 +182,47 @@ class _QuickTodoCardState extends State<QuickTodoCard> {
         ? 'All done'
         : '$open left';
 
-    final header = InkWell(
-      borderRadius: BorderRadius.circular(12),
-      onTap: hasNote ? () => todo.folded = !folded : null,
-      child: SizedBox(
-        height: 40,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'To do',
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    color: colors.onSurfaceVariant,
+    final header = Semantics(
+      container: true,
+      button: hasNote,
+      expanded: hasNote ? !folded : null,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: hasNote ? () => todo.folded = !folded : null,
+        child: SizedBox(
+          height: 48,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'To do',
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      color: colors.onSurfaceVariant,
+                    ),
                   ),
                 ),
-              ),
-              if (count != null)
-                Text(
-                  count,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: colors.onSurfaceVariant,
+                if (count != null)
+                  Text(
+                    count,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: colors.onSurfaceVariant,
+                    ),
                   ),
-                ),
-              if (hasNote) ...[
-                const SizedBox(width: 8),
-                AnimatedRotation(
-                  turns: folded ? 0.5 : 0,
-                  duration: const Duration(milliseconds: 200),
-                  child: Icon(
-                    Icons.expand_less,
-                    semanticLabel: folded ? 'Unfold' : 'Fold',
-                    color: colors.onSurfaceVariant,
+                if (hasNote) ...[
+                  const SizedBox(width: 8),
+                  AnimatedRotation(
+                    turns: folded ? 0.5 : 0,
+                    duration: const Duration(milliseconds: 200),
+                    child: Icon(
+                      Icons.expand_less,
+                      color: colors.onSurfaceVariant,
+                    ),
                   ),
-                ),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ),
@@ -244,6 +248,8 @@ class _QuickTodoCardState extends State<QuickTodoCard> {
                   hintText: 'Add a task',
                   border: InputBorder.none,
                   isDense: true,
+                  // A one-line field 48 high, big enough to tap.
+                  contentPadding: EdgeInsets.symmetric(vertical: 14),
                 ),
                 onSubmitted: _submit,
                 onTapOutside: (_) => _addFocus.unfocus(),
@@ -339,7 +345,6 @@ class _TaskRow extends StatelessWidget {
             children: [
               Checkbox(
                 value: item.checked,
-                visualDensity: VisualDensity.compact,
                 onChanged: (v) => onChanged(v ?? false),
               ),
               Expanded(

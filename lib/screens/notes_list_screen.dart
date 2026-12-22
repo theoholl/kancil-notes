@@ -429,7 +429,10 @@ class _NotesListScreenState extends State<NotesListScreen>
         : notes == null
         ? const Center(child: CircularProgressIndicator())
         : notes.isEmpty
-        ? _EmptyState(mascotKey: _restingKancil, top: _TodoBlock(_todoCard()))
+        ? _EmptyState(
+            mascotKey: _restingKancil,
+            top: _TodoBlock(onSearch: _onSearch, child: _todoCard()),
+          )
         : _list(notes);
   }
 
@@ -455,6 +458,7 @@ class _NotesListScreenState extends State<NotesListScreen>
               mascotKey: _greetingKancil,
               hideMascot: hideMascot,
               mascotAway: _kancilOut,
+              onSearch: _onSearch,
               below: _todoCard(),
             ),
           );
@@ -515,7 +519,7 @@ class _NotesListScreenState extends State<NotesListScreen>
         emptyState: ({required hideMascot}) => _EmptyState(
           mascotKey: _restingKancil,
           hideMascot: hideMascot,
-          top: _TodoBlock(_todoCard()),
+          top: _TodoBlock(onSearch: _onSearch, child: _todoCard()),
         ),
         list: ({required hideMascot}) => _list(notes, hideMascot: hideMascot),
         onDone: () => setState(() => _wakingUp = false),
@@ -540,20 +544,19 @@ class _NotesListScreenState extends State<NotesListScreen>
     setState(() => _searching = false);
   }
 
-  PreferredSizeWidget _appBar(List<Note>? notes) {
-    if (!_searching) {
-      return AppBar(
-        title: const Text('Kancil'),
-        actions: [
-          if (notes != null && (notes.isNotEmpty || _todo.note != null))
-            IconButton(
-              tooltip: 'Search notes',
-              icon: const Icon(Icons.search),
-              onPressed: _startSearch,
-            ),
-        ],
-      );
-    }
+  /// Whether there is anything to search: notes or the to-do list.
+  bool get _canSearch {
+    final notes = _notes;
+    return notes != null && (notes.isNotEmpty || _todo.note != null);
+  }
+
+  /// Starts a search from the button in the greeting, if there's anything
+  /// to search.
+  VoidCallback? get _onSearch => _canSearch ? _startSearch : null;
+
+  /// The search field. Otherwise there is no title bar: the app's name and
+  /// the search button are at the top of the greeting.
+  PreferredSizeWidget _searchBar() {
     return AppBar(
       leading: IconButton(
         tooltip: 'Close search',
@@ -653,14 +656,14 @@ class _NotesListScreenState extends State<NotesListScreen>
 
   Widget _scaffold(List<Note>? notes) {
     return Scaffold(
-      appBar: _appBar(notes),
+      appBar: _searching ? _searchBar() : null,
       body: Stack(
         children: [
           const Positioned.fill(child: BatikBackground()),
           Positioned.fill(
             child: _searching && notes != null
                 ? _searchBody(notes)
-                : _body(notes),
+                : SafeArea(bottom: false, child: _body(notes)),
           ),
           Positioned.fill(
             child: FetchNoteOverlay(
@@ -714,8 +717,12 @@ class _Greeting extends StatelessWidget {
     this.mascotKey,
     this.hideMascot = false,
     this.mascotAway = false,
+    this.onSearch,
     this.below,
   });
+
+  /// Opens the search, or null when there's nothing to search.
+  final VoidCallback? onSearch;
 
   final int noteCount;
 
@@ -737,7 +744,7 @@ class _Greeting extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
       child: DecoratedBox(
         decoration: BoxDecoration(
           color: colors.surfaceContainerHigh,
@@ -746,8 +753,9 @@ class _Greeting extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            _BlockTop(onSearch: onSearch),
             Padding(
-              padding: EdgeInsets.fromLTRB(20, 16, 12, below == null ? 12 : 4),
+              padding: EdgeInsets.fromLTRB(20, 0, 12, below == null ? 12 : 4),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
@@ -806,23 +814,82 @@ class _Greeting extends StatelessWidget {
   }
 }
 
-/// The to-do list on its own, in the greeting's colours: on the empty home
-/// screen, where there is no greeting.
+/// The top of the empty home screen, in the greeting's colours: the app's
+/// name, a greeting and the to-do list.
 class _TodoBlock extends StatelessWidget {
-  const _TodoBlock(this.child);
+  const _TodoBlock({required this.child, this.onSearch});
 
   final Widget child;
+  final VoidCallback? onSearch;
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
       child: DecoratedBox(
         decoration: BoxDecoration(
-          color: Theme.of(context).colorScheme.surfaceContainerHigh,
+          color: theme.colorScheme.surfaceContainerHigh,
           borderRadius: BorderRadius.circular(24),
         ),
-        child: Padding(padding: const EdgeInsets.all(8), child: child),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _BlockTop(onSearch: onSearch),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+              child: Text(
+                greetingFor(DateTime.now()),
+                style: theme.textTheme.titleLarge,
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+              child: child,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The top row of the greeting: the app's name, and the search button when
+/// there's something to search.
+class _BlockTop extends StatelessWidget {
+  const _BlockTop({this.onSearch});
+
+  final VoidCallback? onSearch;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return SizedBox(
+      height: 48,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 0, 4, 0),
+        child: Row(
+          children: [
+            Expanded(
+              child: Semantics(
+                header: true,
+                child: Text(
+                  'Kancil',
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    color: theme.colorScheme.primary,
+                    letterSpacing: 0.3,
+                  ),
+                ),
+              ),
+            ),
+            if (onSearch != null)
+              IconButton(
+                tooltip: 'Search notes',
+                icon: const Icon(Icons.search),
+                onPressed: onSearch,
+              ),
+          ],
+        ),
       ),
     );
   }

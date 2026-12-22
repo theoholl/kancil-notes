@@ -132,7 +132,7 @@ void main() {
     await tester.pumpAndSettle();
     // Ticked tasks are not shown.
     expect(find.text('Post card'), findsNothing);
-    expect(find.text('Clear 1 done'), findsOneWidget);
+    expect(find.text('Show 1 done'), findsOneWidget);
 
     await tester.tap(find.text('Water plants'));
     await tester.pump();
@@ -181,15 +181,50 @@ void main() {
     await tester.pumpWidget(KancilApp(store: store));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Clear 1 done'));
+    await tester.tap(find.text('Show 1 done'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Clear'));
     await tester.pumpAndSettle();
     expect(find.text('1 task cleared'), findsOneWidget);
+    expect(find.text('Post card'), findsNothing);
     await waitForSave(tester);
     expect(savedTasks(store), [('Water plants', false)]);
 
     await tester.tap(find.text('Undo'));
     await waitForSave(tester);
     expect(savedTasks(store), [('Water plants', false), ('Post card', true)]);
+  });
+
+  testWidgets('shows the done tasks, and unticks one', (tester) async {
+    final store = storeWithTodo([('Water plants', false), ('Post card', true)]);
+    await tester.pumpWidget(KancilApp(store: store));
+    await tester.pumpAndSettle();
+    expect(find.text('Post card'), findsNothing);
+
+    await tester.tap(find.text('Show 1 done'));
+    await tester.pumpAndSettle();
+    expect(find.text('Post card'), findsOneWidget);
+    expect(find.text('Hide done'), findsOneWidget);
+
+    // Unticked, it's a task to do again.
+    await tester.tap(find.text('Post card'));
+    await tester.pumpAndSettle();
+    expect(find.text('Post card'), findsOneWidget);
+    expect(find.text('2 left'), findsOneWidget);
+    expect(find.text('Hide done'), findsNothing);
+    await waitForSave(tester);
+    expect(savedTasks(store), [('Water plants', false), ('Post card', false)]);
+
+    // Hidden again with the button.
+    await tester.tap(find.text('Water plants'));
+    await tester.pump(QuickTodoCard.linger + QuickTodoCard.fade);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Show 1 done'));
+    await tester.pumpAndSettle();
+    expect(find.text('Water plants'), findsOneWidget);
+    await tester.tap(find.text('Hide done'));
+    await tester.pumpAndSettle();
+    expect(find.text('Water plants'), findsNothing);
   });
 
   testWidgets('folds up, and stays folded', (tester) async {

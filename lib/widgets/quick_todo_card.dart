@@ -39,6 +39,10 @@ class _QuickTodoCardState extends State<QuickTodoCard> {
   /// Ticked tasks fading away, after their time is up.
   final _fading = <ChecklistItem>{};
 
+  /// The tasks shown so far. One that isn't, such as one just added, slides
+  /// in.
+  Set<ChecklistItem>? _seen;
+
   @override
   void dispose() {
     for (final t in _lingering.values) {
@@ -133,6 +137,9 @@ class _QuickTodoCardState extends State<QuickTodoCard> {
         if (!i.checked || _lingering.containsKey(i)) i,
     ];
     final done = todo.doneCount;
+    // Tasks already there when the card first shows don't slide in.
+    final seen = _seen ??= {...tasks};
+    final animate = !MediaQuery.disableAnimationsOf(context);
 
     final String? count = tasks.isEmpty
         ? null
@@ -198,9 +205,12 @@ class _QuickTodoCardState extends State<QuickTodoCard> {
                 colors,
                 Alignment.centerRight,
               ),
-              child: _TaskRow(
-                item: item,
-                onChanged: (checked) => _toggle(item, checked),
+              child: _SlideIn(
+                animate: animate && seen.add(item),
+                child: _TaskRow(
+                  item: item,
+                  onChanged: (checked) => _toggle(item, checked),
+                ),
               ),
             ),
           ),
@@ -238,24 +248,21 @@ class _QuickTodoCardState extends State<QuickTodoCard> {
       ],
     );
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: colors.surfaceContainerLowest,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: colors.outlineVariant),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
-          child: AnimatedSize(
-            duration: const Duration(milliseconds: 200),
-            curve: Curves.easeInOut,
-            alignment: Alignment.topCenter,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [header, if (!folded) body],
-            ),
+    // A light panel, meant to sit inside the greeting.
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: colors.surface,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(6, 2, 6, 2),
+        child: AnimatedSize(
+          duration: const Duration(milliseconds: 200),
+          curve: Curves.easeInOut,
+          alignment: Alignment.topCenter,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [header, if (!folded) body],
           ),
         ),
       ),
@@ -291,6 +298,7 @@ class _TaskRow extends StatelessWidget {
         children: [
           Checkbox(
             value: item.checked,
+            visualDensity: VisualDensity.compact,
             onChanged: (v) => onChanged(v ?? false),
           ),
           Expanded(
@@ -305,6 +313,52 @@ class _TaskRow extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Opens up and fades in when first built, if [animate].
+class _SlideIn extends StatefulWidget {
+  const _SlideIn({required this.animate, required this.child});
+
+  final bool animate;
+  final Widget child;
+
+  @override
+  State<_SlideIn> createState() => _SlideInState();
+}
+
+class _SlideInState extends State<_SlideIn>
+    with SingleTickerProviderStateMixin {
+  late final _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 220),
+    value: widget.animate ? 0 : 1,
+  );
+  late final _curve = CurvedAnimation(
+    parent: _controller,
+    curve: Curves.easeOut,
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.animate) unawaited(_controller.forward());
+  }
+
+  @override
+  void dispose() {
+    _curve.dispose();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SizeTransition(
+      sizeFactor: _curve,
+      alignment: Alignment.topCenter,
+      child: FadeTransition(opacity: _curve, child: widget.child),
     );
   }
 }

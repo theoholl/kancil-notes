@@ -112,7 +112,9 @@ void main() {
       KancilApp(store: storeWithTodo([('Water plants', false)], other: 'Trip')),
     );
     await tester.pumpAndSettle();
-    expect(find.text('You have 1 note.'), findsOneWidget);
+    expect(find.text('1 note · 1 to do'), findsOneWidget);
+    // The notes have their own heading under the greeting.
+    expect(find.text('Notes'), findsOneWidget);
     expect(find.text('Water plants'), findsOneWidget);
     expect(find.text('Trip'), findsOneWidget);
     expect(find.text('1 left'), findsOneWidget);

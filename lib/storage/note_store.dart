@@ -28,6 +28,16 @@ abstract class NoteStore {
   /// The bytes of a picture saved with [saveImage], or null if it is gone.
   Future<Uint8List?> loadImage(String file);
 
+  /// Keeps [bytes] as the picture called [file], when restoring a backup,
+  /// so that notes that mention it find it. Does nothing if [file] isn't a
+  /// name this app could have made ([isImageFile]), or if a picture with
+  /// that name is already kept: names are unique, so it is the same one.
+  Future<void> restoreImage(String file, Uint8List bytes);
+
+  /// The size in bytes of a picture saved with [saveImage], or null if it
+  /// is gone.
+  Future<int?> imageSize(String file);
+
   /// Removes pictures that no saved note mentions any more, for example
   /// after an image block or a whole note was deleted.
   ///

@@ -73,6 +73,15 @@ class LocalStorageNoteStore implements NoteStore {
   }
 
   @override
+  Future<void> restoreImage(String file, Uint8List bytes) async {
+    if (!isImageFile(file) || _prefs.containsKey('$_imagePrefix$file')) return;
+    await _prefs.setString('$_imagePrefix$file', base64Encode(bytes));
+  }
+
+  @override
+  Future<int?> imageSize(String file) async => (await loadImage(file))?.length;
+
+  @override
   Future<void> removeUnusedImages() async {
     final keys = _prefs.getKeys();
     final sources = [

@@ -100,6 +100,24 @@ class FileNoteStore implements NoteStore {
   }
 
   @override
+  Future<void> restoreImage(String file, Uint8List bytes) async {
+    if (!isImageFile(file)) return;
+    final target = _imageFile(file);
+    if (await target.exists()) return;
+    await _imageDirectory.create(recursive: true);
+    final temp = File('${target.path}.${_tempCount++}.tmp');
+    await temp.writeAsBytes(bytes, flush: true);
+    await temp.rename(target.path);
+  }
+
+  @override
+  Future<int?> imageSize(String file) async {
+    if (!isImageFile(file)) return null;
+    final f = _imageFile(file);
+    return await f.exists() ? f.length() : null;
+  }
+
+  @override
   Future<void> removeUnusedImages() async {
     if (!await _imageDirectory.exists()) return;
     final sources = <String>[];

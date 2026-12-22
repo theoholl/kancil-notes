@@ -7,6 +7,8 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../backup/backup.dart' show RestoreResult;
+import '../backup/backup_platform.dart';
 import '../editing/quick_todo.dart';
 import '../models/note.dart';
 import '../storage/note_store.dart';
@@ -16,15 +18,19 @@ import '../mascot/fetch_note_overlay.dart';
 import '../mascot/sniffing_kancil.dart';
 import '../search/note_search.dart';
 import '../widgets/quick_todo_card.dart';
+import 'backup_screen.dart';
 import 'note_screen.dart';
 import '../mascot/wake_up_transition.dart';
 import '../widgets/undo_bar.dart';
 
 /// The home screen: every note, most recently changed first.
 class NotesListScreen extends StatefulWidget {
-  const NotesListScreen({super.key, required this.store});
+  const NotesListScreen({super.key, required this.store, this.backup});
 
   final NoteStore store;
+
+  /// Saves and opens backup files; null where there are none (the web).
+  final BackupPlatform? backup;
 
   @override
   State<NotesListScreen> createState() => _NotesListScreenState();
@@ -433,7 +439,11 @@ class _NotesListScreenState extends State<NotesListScreen>
         : notes.isEmpty
         ? _EmptyState(
             mascotKey: _restingKancil,
-            top: _TodoBlock(onSearch: _onSearch, child: _todoCard()),
+            top: _TodoBlock(
+              onSearch: _onSearch,
+              onBackup: _onBackup,
+              child: _todoCard(),
+            ),
           )
         : _list(notes);
   }
@@ -461,6 +471,7 @@ class _NotesListScreenState extends State<NotesListScreen>
               hideMascot: hideMascot,
               mascotAway: _kancilOut,
               onSearch: _onSearch,
+              onBackup: _onBackup,
               below: _todoCard(),
             ),
           );
@@ -521,7 +532,11 @@ class _NotesListScreenState extends State<NotesListScreen>
         emptyState: ({required hideMascot}) => _EmptyState(
           mascotKey: _restingKancil,
           hideMascot: hideMascot,
-          top: _TodoBlock(onSearch: _onSearch, child: _todoCard()),
+          top: _TodoBlock(
+            onSearch: _onSearch,
+            onBackup: _onBackup,
+            child: _todoCard(),
+          ),
         ),
         list: ({required hideMascot}) => _list(notes, hideMascot: hideMascot),
         onDone: () => setState(() => _wakingUp = false),
@@ -555,6 +570,36 @@ class _NotesListScreenState extends State<NotesListScreen>
   /// Starts a search from the button in the greeting, if there's anything
   /// to search.
   VoidCallback? get _onSearch => _canSearch ? _startSearch : null;
+
+  /// Opens "Back up and restore", where the platform has backups.
+  VoidCallback? get _onBackup =>
+      widget.backup == null ? null : () => unawaited(_openBackup());
+
+  Future<void> _openBackup() async {
+    final platform = widget.backup;
+    if (platform == null) return;
+    // The backup should hold the To do list as it is on screen.
+    await _todo.flush();
+    if (!mounted) return;
+    final wasEmpty = _notes?.isEmpty ?? false;
+    final result = await Navigator.of(context).push<RestoreResult>(
+      MaterialPageRoute<RestoreResult>(
+        builder: (_) => BackupScreen(store: widget.store, platform: platform),
+      ),
+    );
+    if (result == null || !mounted) return;
+    final animate = !MediaQuery.disableAnimationsOf(context);
+    await _reload(withTodo: true);
+    if (!mounted) return;
+    // Notes coming back to an empty list get the same welcome as a first
+    // note.
+    if (wasEmpty && animate && (_notes?.isNotEmpty ?? false)) {
+      setState(() => _wakingUp = true);
+    }
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(restoreMessage(result))));
+  }
 
   /// The search field. Otherwise there is no title bar: the app's name and
   /// the search button are at the top of the greeting.
@@ -720,11 +765,15 @@ class _Greeting extends StatelessWidget {
     this.hideMascot = false,
     this.mascotAway = false,
     this.onSearch,
+    this.onBackup,
     this.below,
   });
 
   /// Opens the search, or null when there's nothing to search.
   final VoidCallback? onSearch;
+
+  /// Opens "Back up and restore", or null where there are no backups.
+  final VoidCallback? onBackup;
 
   final int noteCount;
 
@@ -755,7 +804,7 @@ class _Greeting extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _BlockTop(onSearch: onSearch),
+            _BlockTop(onSearch: onSearch, onBackup: onBackup),
             Padding(
               padding: EdgeInsets.fromLTRB(20, 0, 12, below == null ? 12 : 4),
               child: Row(
@@ -819,10 +868,11 @@ class _Greeting extends StatelessWidget {
 /// The top of the empty home screen, in the greeting's colours: the app's
 /// name, a greeting and the to-do list.
 class _TodoBlock extends StatelessWidget {
-  const _TodoBlock({required this.child, this.onSearch});
+  const _TodoBlock({required this.child, this.onSearch, this.onBackup});
 
   final Widget child;
   final VoidCallback? onSearch;
+  final VoidCallback? onBackup;
 
   @override
   Widget build(BuildContext context) {
@@ -837,7 +887,7 @@ class _TodoBlock extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _BlockTop(onSearch: onSearch),
+            _BlockTop(onSearch: onSearch, onBackup: onBackup),
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
               child: Text(
@@ -859,9 +909,10 @@ class _TodoBlock extends StatelessWidget {
 /// The top row of the greeting: the app's name, and the search button when
 /// there's something to search.
 class _BlockTop extends StatelessWidget {
-  const _BlockTop({this.onSearch});
+  const _BlockTop({this.onSearch, this.onBackup});
 
   final VoidCallback? onSearch;
+  final VoidCallback? onBackup;
 
   @override
   Widget build(BuildContext context) {
@@ -889,6 +940,22 @@ class _BlockTop extends StatelessWidget {
                 tooltip: 'Search notes',
                 icon: const Icon(Icons.search),
                 onPressed: onSearch,
+              ),
+            if (onBackup != null)
+              PopupMenuButton<VoidCallback>(
+                tooltip: 'More options',
+                icon: const Icon(Icons.more_vert),
+                onSelected: (action) => action(),
+                itemBuilder: (context) => [
+                  PopupMenuItem(
+                    value: onBackup,
+                    child: const ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: Icon(Icons.backup_outlined),
+                      title: Text('Back up and restore'),
+                    ),
+                  ),
+                ],
               ),
           ],
         ),

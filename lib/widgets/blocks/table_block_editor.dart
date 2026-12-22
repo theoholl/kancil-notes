@@ -40,7 +40,8 @@ class TableEditing extends ChangeNotifier {
 ///
 /// The keyboard's Next key moves to the next cell, row by row; on the last
 /// cell it adds a row. Columns are as wide as their longest text, between
-/// [minColumnWidth] and [maxColumnWidth]; longer text wraps. A table wider
+/// [minColumnWidth] and [maxColumnWidth]; longer text wraps. A table
+/// narrower than the note is widened to fill it. A table wider
 /// than the note scrolls sideways, with a fade at the edge that has more.
 class TableBlockEditor extends StatefulWidget {
   const TableBlockEditor({
@@ -56,6 +57,9 @@ class TableBlockEditor extends StatefulWidget {
 
   static const minColumnWidth = 80.0;
   static const maxColumnWidth = 200.0;
+
+  /// Space between the table's border and the edge of the block.
+  static const margin = 8.0;
 
   /// Space around a cell's text.
   // 12 above and below make a one-line cell 48 high, big enough to tap.
@@ -352,7 +356,7 @@ class _TableBlockEditorState extends State<TableBlockEditor> {
     final widths = _columnWidths(body, header);
     final line = theme.colorScheme.outlineVariant;
 
-    final table = Table(
+    Widget table(List<double> widths) => Table(
       key: const Key('table-grid'),
       defaultColumnWidth: const FixedColumnWidth(
         TableBlockEditor.minColumnWidth,
@@ -387,8 +391,8 @@ class _TableBlockEditorState extends State<TableBlockEditor> {
     );
 
     return Padding(
-      // Lines the table up with the text of text blocks.
-      padding: const EdgeInsets.only(top: 4),
+      // A little room between the table's border and the block's tint.
+      padding: const EdgeInsets.all(TableBlockEditor.margin),
       child: LayoutBuilder(
         builder: (context, constraints) {
           final total = widths.fold(0.0, (a, b) => a + b);
@@ -397,7 +401,9 @@ class _TableBlockEditorState extends State<TableBlockEditor> {
             key: const Key('table-scroll'),
             controller: _scroll,
             scrollDirection: Axis.horizontal,
-            child: table,
+            child: table(
+              overflows ? widths : _stretch(widths, constraints.maxWidth),
+            ),
           );
           if (!overflows) return grid;
           // Fades the edges that have more of the table beyond them. Only
@@ -428,6 +434,17 @@ class _TableBlockEditorState extends State<TableBlockEditor> {
         },
       ),
     );
+  }
+
+  /// Widens [widths] to fill [available], keeping their proportions, so a
+  /// narrow table is as wide as the note.
+  static List<double> _stretch(List<double> widths, double available) {
+    final total = widths.fold(0.0, (a, b) => a + b);
+    if (total <= 0 || !available.isFinite || total >= available) {
+      return widths;
+    }
+    final scale = available / total;
+    return [for (final w in widths) w * scale];
   }
 
   Widget _cell(int row, int column, TextStyle style) {

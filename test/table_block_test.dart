@@ -413,6 +413,20 @@ void main() {
       expect(find.byType(ShaderMask), findsOneWidget);
     });
 
+    testWidgets('a narrow table fills the width of the note', (tester) async {
+      note.blocks.add(TableBlock.empty());
+      await openNote(tester);
+      final surface = tester.getSize(
+        find.ancestor(
+          of: find.byKey(const Key('table-grid')),
+          matching: find.byKey(const Key('block-surface')),
+        ),
+      );
+      final grid = tester.getSize(find.byKey(const Key('table-grid')));
+      expect(grid.width, surface.width - 2 * TableBlockEditor.margin);
+      expect(find.byType(ShaderMask), findsNothing);
+    });
+
     testWidgets('a column grows and shrinks with its text', (tester) async {
       note.blocks.add(
         TableBlock(
@@ -422,15 +436,14 @@ void main() {
         ),
       );
       await openNote(tester);
-      double width() =>
-          tester.getSize(find.byKey(const Key('table-grid'))).width;
-      expect(width(), 2 * TableBlockEditor.minColumnWidth);
+      double width(int column) => tester.getSize(cells().at(column)).width;
+      expect(width(0), width(1));
       await tester.enterText(cells().at(0), 'A much longer piece of text');
       await tester.pump();
-      expect(width(), greaterThan(2 * TableBlockEditor.minColumnWidth));
+      expect(width(0), greaterThan(width(1)));
       await tester.enterText(cells().at(0), 'a');
       await tester.pump();
-      expect(width(), 2 * TableBlockEditor.minColumnWidth);
+      expect(width(0), width(1));
     });
   });
 }

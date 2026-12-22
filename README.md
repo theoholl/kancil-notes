@@ -95,8 +95,13 @@ Next on the plan: bullet points and tags.
 ## App icon
 
 The icon is drawn in `assets/icon/` as SVG: a round icon, a full-bleed
-version for masked web icons, and the foreground of the Android adaptive
-icon. The PNGs under `android/` and `web/` are rendered from those files.
+version for masked web icons, and the foreground and one-colour (themed icon)
+layers of the Android adaptive icon. The PNGs under `android/` and `web/` are
+rendered from those files.
+
+Launchers cut the adaptive icon to their own shape and only promise to show
+the middle 66 dp circle of its 108 dp layers, so the whole head, ears
+included, has to stay inside that circle.
 
 ## Note format
 

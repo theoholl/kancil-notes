@@ -53,6 +53,9 @@ class QuickTodo extends ChangeNotifier {
     return null;
   }
 
+  /// Every item of the list, in order, blank ones too.
+  List<ChecklistItem> get items => _list?.items ?? const [];
+
   /// The tasks, ticked or not, without blank lines.
   List<ChecklistItem> get tasks => [
     for (final i in _list?.items ?? const <ChecklistItem>[])
@@ -114,6 +117,39 @@ class QuickTodo extends ChangeNotifier {
     if (item.checked == checked) return;
     item.checked = checked;
     _changed();
+  }
+
+  /// Changes the text of [item].
+  void setText(ChecklistItem item, String text) {
+    if (item.text == text) return;
+    item.text = text;
+    _changed();
+  }
+
+  /// Splits [item] at [offset], as Enter does in a note: the text after it
+  /// moves to a new task right below, which is returned. The new task may
+  /// be blank until it is typed in.
+  ChecklistItem? split(ChecklistItem item, int offset) {
+    final list = _list;
+    final index = list?.items.indexOf(item) ?? -1;
+    if (list == null || index < 0) return null;
+    final next = list.splitItem(index, offset);
+    _changed();
+    return next;
+  }
+
+  /// Takes [item] out of the list if its text is blank, with nothing to
+  /// undo. Returns whether it did.
+  bool removeBlank(ChecklistItem item) {
+    if (item.text.trim().isNotEmpty) return false;
+    final list = _list;
+    final index = list?.items.indexOf(item) ?? -1;
+    if (list == null || index < 0) return false;
+    // The list's last blank item stays, as every checklist keeps one.
+    if (list.items.length == 1) return false;
+    list.items.removeAt(index);
+    _changed();
+    return true;
   }
 
   /// Takes [item] out of the list. Returns what [restore] needs to put it

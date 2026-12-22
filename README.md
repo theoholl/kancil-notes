@@ -40,8 +40,9 @@ JSON file on your device.
   address over selected text links it too. With the cursor in a link, the
   bar shows its address, which opens it, and buttons to edit or remove it
 - Checklist blocks: Enter adds an item (splitting the text at the cursor),
-  Backspace on an empty item removes it, ticked items are struck through,
-  and pressing and holding a checkbox drags its item to a new place
+  Backspace on an empty item removes it, empty items go when you leave the
+  checklist, ticked items are struck through, and pressing and holding a
+  checkbox drags its item to a new place
 - Image blocks: take a photo, or choose one or several pictures from the
   gallery. One picture shows at the full width of the note (tall pictures
   are capped in height). Two share the width as square halves; three or
@@ -58,7 +59,8 @@ JSON file on your device.
   are scaled down to at most 2048 pixels on their longest side
 - Table blocks: a grid of plain text cells, edited in place. The first row
   can be a header. Columns are as wide as their text, between 80 and 200
-  pixels, and longer text wraps; a table wider than the screen scrolls
+  pixels, and longer text wraps; a narrower table is widened to fill the
+  note, and a table wider than the screen scrolls
   sideways, with a fade at the edge that has more. While you edit a cell, a
   bar above the keyboard adds or deletes a row or column (with undo) and
   turns the header on or off. The keyboard's Next key moves to the next
@@ -82,7 +84,9 @@ JSON file on your device.
 - A quick to-do list on the home screen: the To do list inside the greeting
   holds tasks that don't need a note of their own. Type in "Add a task" and
   press Enter to add one (the field stays ready for the next, and the new
-  task slides in). A ticked task
+  task slides in). Tap a task to edit it: as in a note's checklist, Enter
+  adds a task below and Backspace on an empty one removes it, long tasks
+  wrap, and a task left blank goes. A ticked task
   stays a moment, struck through, then fades away; tick it off again in that
   moment to keep it. Swipe a task aside to delete it. "Show done" lists the
   ticked tasks under the others, to untick one or clear them all (deleting

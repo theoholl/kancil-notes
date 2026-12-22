@@ -26,6 +26,20 @@ List<(String, bool)> savedTasks(MemoryNoteStore store) {
   ];
 }
 
+/// The checkbox that ticks the task with [text].
+Finder checkboxOf(String text) => find.descendant(
+  of: find.ancestor(of: find.text(text), matching: find.byType(Row)).first,
+  matching: find.byType(Checkbox),
+);
+
+/// A task field with no text, other than the line that adds a task.
+final blankTask = find.byWidgetPredicate(
+  (w) =>
+      w is TextField &&
+      w.key != const Key('quick-todo-add') &&
+      w.controller!.text.isEmpty,
+);
+
 Future<void> waitForSave(WidgetTester tester) async {
   await tester.pump(NoteEditor.saveDelay + const Duration(milliseconds: 50));
   await tester.pumpAndSettle();
@@ -108,6 +122,88 @@ void main() {
     expect(find.text('No notes yet'), findsOneWidget);
   });
 
+  testWidgets('a task can be edited in place', (tester) async {
+    final store = storeWithTodo([('Water plants', false)]);
+    await tester.pumpWidget(KancilApp(store: store));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Water plants'));
+    await tester.pump();
+    final field = find.widgetWithText(TextField, 'Water plants');
+    expect(tester.widget<TextField>(field).focusNode!.hasFocus, isTrue);
+    // Tapping the text edits it; it does not tick the task.
+    expect(find.text('1 left'), findsOneWidget);
+    await tester.enterText(field, 'Water the plants');
+    await waitForSave(tester);
+    expect(savedTasks(store), [('Water the plants', false)]);
+  });
+
+  testWidgets('Enter in a task adds one below, as in a note', (tester) async {
+    final store = storeWithTodo([('Water plants', false), ('Feed cat', false)]);
+    await tester.pumpWidget(KancilApp(store: store));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Water plants'));
+    await tester.pump();
+    final field = tester.widget<TextField>(
+      find.widgetWithText(TextField, 'Water plants'),
+    );
+    field.controller!.selection = const TextSelection.collapsed(offset: 12);
+    await tester.testTextInput.receiveAction(TextInputAction.next);
+    await tester.pumpAndSettle();
+    // A blank task right below, with the cursor.
+    final blank = blankTask;
+    expect(blank, findsOneWidget);
+    expect(tester.widget<TextField>(blank).focusNode!.hasFocus, isTrue);
+    await tester.enterText(blank, 'Sweep');
+    await waitForSave(tester);
+    expect(savedTasks(store), [
+      ('Water plants', false),
+      ('Sweep', false),
+      ('Feed cat', false),
+    ]);
+  });
+
+  testWidgets('a task left blank goes', (tester) async {
+    final store = storeWithTodo([('Water plants', false)]);
+    await tester.pumpWidget(KancilApp(store: store));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Water plants'));
+    await tester.pump();
+    await tester.testTextInput.receiveAction(TextInputAction.next);
+    await tester.pumpAndSettle();
+    expect(blankTask, findsOneWidget);
+
+    FocusManager.instance.primaryFocus!.unfocus();
+    await tester.pumpAndSettle();
+    expect(blankTask, findsNothing);
+    expect(find.text('Task deleted'), findsNothing);
+    await waitForSave(tester);
+    expect(savedTasks(store), [('Water plants', false)]);
+  });
+
+  testWidgets('a long task wraps, with its checkbox by the first line', (
+    tester,
+  ) async {
+    const long =
+        'Ask Pak Darto about the gutter, the loose roof tile over the '
+        'kitchen, and whether the rain barrel can move to the back';
+    await tester.pumpWidget(KancilApp(store: storeWithTodo([(long, false)])));
+    await tester.pumpAndSettle();
+    final text = tester.getRect(find.text(long));
+    final box = tester.getRect(checkboxOf(long));
+    expect(text.height, greaterThan(48));
+    expect(box.top, lessThanOrEqualTo(text.top + 4));
+  });
+
+  testWidgets('a long new task wraps in the add line', (tester) async {
+    await tester.pumpWidget(KancilApp(store: MemoryNoteStore()));
+    await tester.pumpAndSettle();
+    final add = find.byKey(const Key('quick-todo-add'));
+    final before = tester.getSize(add).height;
+    await tester.enterText(add, 'A rather long task ' * 6);
+    await tester.pump();
+    expect(tester.getSize(add).height, greaterThan(before));
+  });
+
   testWidgets('is not counted or listed as a note', (tester) async {
     await tester.pumpWidget(
       KancilApp(store: storeWithTodo([('Water plants', false)], other: 'Trip')),
@@ -135,7 +231,7 @@ void main() {
     expect(find.text('Post card'), findsNothing);
     expect(find.text('Show 1 done'), findsOneWidget);
 
-    await tester.tap(find.text('Water plants'));
+    await tester.tap(checkboxOf('Water plants'));
     await tester.pump();
     // Still there, struck through, for a moment.
     expect(find.text('Water plants'), findsOneWidget);
@@ -145,9 +241,9 @@ void main() {
     expect(find.text('Water plants'), findsNothing);
 
     // Changed your mind: tick it off again before it goes, and it stays.
-    await tester.tap(find.text('Feed cat'));
+    await tester.tap(checkboxOf('Feed cat'));
     await tester.pump(const Duration(milliseconds: 500));
-    await tester.tap(find.text('Feed cat'));
+    await tester.tap(checkboxOf('Feed cat'));
     await tester.pump(QuickTodoCard.linger + QuickTodoCard.fade);
     await tester.pumpAndSettle();
     expect(find.text('Feed cat'), findsOneWidget);
@@ -185,9 +281,10 @@ void main() {
     await tester.pumpWidget(KancilApp(store: store));
     await tester.pumpAndSettle();
     expect(
-      tester.getSemantics(find.text('Water plants')),
+      tester.getSemantics(checkboxOf('Water plants')),
       matchesSemantics(
         label: 'Water plants',
+        customActions: const [CustomSemanticsAction(label: 'Delete task')],
         hasCheckedState: true,
         hasEnabledState: true,
         isEnabled: true,
@@ -285,7 +382,7 @@ void main() {
     expect(find.text('Hide done'), findsOneWidget);
 
     // Unticked, it's a task to do again.
-    await tester.tap(find.text('Post card'));
+    await tester.tap(checkboxOf('Post card'));
     await tester.pumpAndSettle();
     expect(find.text('Post card'), findsOneWidget);
     expect(find.text('2 left'), findsOneWidget);
@@ -294,7 +391,7 @@ void main() {
     expect(savedTasks(store), [('Water plants', false), ('Post card', false)]);
 
     // Hidden again with the button.
-    await tester.tap(find.text('Water plants'));
+    await tester.tap(checkboxOf('Water plants'));
     await tester.pump(QuickTodoCard.linger + QuickTodoCard.fade);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Show 1 done'));

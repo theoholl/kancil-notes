@@ -1111,6 +1111,60 @@ void checklistTests() {
       expect(checklistFields(), findsOneWidget);
     });
 
+    testWidgets('empty items go when the cursor leaves the checklist', (
+      tester,
+    ) async {
+      await newChecklist(tester);
+      await tester.enterText(checklistFields().first, 'Milk');
+      await tester.testTextInput.receiveAction(TextInputAction.next);
+      await tester.pumpAndSettle();
+      await tester.enterText(checklistFields().at(1), 'Bread');
+      await tester.testTextInput.receiveAction(TextInputAction.next);
+      await tester.pumpAndSettle();
+      // An empty item between two others, and one at the end.
+      tester.widget<TextField>(checklistFields().at(1)).controller!.selection =
+          const TextSelection.collapsed(offset: 0);
+      tester
+          .widget<TextField>(checklistFields().at(1))
+          .focusNode!
+          .requestFocus();
+      await tester.pump();
+      await tester.testTextInput.receiveAction(TextInputAction.next);
+      await tester.pumpAndSettle();
+      expect(checklistFields(), findsNWidgets(4));
+
+      // Moving between items keeps them.
+      tester
+          .widget<TextField>(checklistFields().first)
+          .focusNode!
+          .requestFocus();
+      await tester.pumpAndSettle();
+      expect(checklistFields(), findsNWidgets(4));
+
+      FocusManager.instance.primaryFocus!.unfocus();
+      await tester.pumpAndSettle();
+      expect(checklistFields(), findsNWidgets(2));
+      await waitForSave(tester);
+      expect(savedItems(store, store.files.keys.single), [
+        {'text': 'Milk', 'checked': false},
+        {'text': 'Bread', 'checked': false},
+      ]);
+    });
+
+    testWidgets('an empty item goes when the note is closed', (tester) async {
+      await newChecklist(tester);
+      await tester.enterText(checklistFields().first, 'Milk');
+      await tester.testTextInput.receiveAction(TextInputAction.next);
+      await tester.pumpAndSettle();
+      expect(checklistFields(), findsNWidgets(2));
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await waitForSave(tester);
+      expect(savedItems(store, store.files.keys.single), [
+        {'text': 'Milk', 'checked': false},
+      ]);
+    });
+
     testWidgets('ticking an item saves it and strikes it through', (
       tester,
     ) async {

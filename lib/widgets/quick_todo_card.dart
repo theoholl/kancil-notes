@@ -5,6 +5,8 @@
 import 'dart:async';
 
 import 'package:flutter/semantics.dart' show CustomSemanticsAction;
+import 'package:flutter/rendering.dart' show RenderEditable;
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../editing/quick_todo.dart';
@@ -13,6 +15,11 @@ import 'undo_bar.dart';
 
 /// The quick to-do list on the home screen: the tasks not ticked yet, a
 /// line to add one, and a header that folds the card up.
+///
+/// Tasks are edited in place, as in a checklist in a note: Enter adds a
+/// task below (taking any text after the cursor with it), and Backspace on
+/// an empty task removes it. A task left blank goes when the cursor leaves
+/// it.
 ///
 /// A ticked task stays a moment, struck through, then fades away; ticking
 /// it off again in that moment keeps it. Swiping a task aside deletes it.
@@ -49,14 +56,120 @@ class _QuickTodoCardState extends State<QuickTodoCard> {
   /// in.
   Set<ChecklistItem>? _seen;
 
+  /// The task being typed in, shown even while blank.
+  ChecklistItem? _editing;
+
+  final _controllers = <ChecklistItem, TextEditingController>{};
+  final _focusNodes = <ChecklistItem, FocusNode>{};
+
   @override
   void dispose() {
     for (final t in _lingering.values) {
       t.cancel();
     }
+    for (final c in _controllers.values) {
+      c.dispose();
+    }
+    for (final f in _focusNodes.values) {
+      f.dispose();
+    }
     _add.dispose();
     _addFocus.dispose();
     super.dispose();
+  }
+
+  TextEditingController _controller(ChecklistItem item) {
+    final controller = _controllers.putIfAbsent(
+      item,
+      () => TextEditingController(text: item.text),
+    );
+    // The text can change elsewhere, such as an undo.
+    if (controller.text != item.text && !_focusNode(item).hasFocus) {
+      controller.text = item.text;
+    }
+    return controller;
+  }
+
+  FocusNode _focusNode(ChecklistItem item) => _focusNodes.putIfAbsent(item, () {
+    final node = FocusNode(
+      debugLabel: 'quick to-do task',
+      onKeyEvent: (node, event) => _onKey(item, event),
+    );
+    node.addListener(() => _onFocusChange(item, node.hasFocus));
+    return node;
+  });
+
+  void _onFocusChange(ChecklistItem item, bool focused) {
+    if (!mounted) return;
+    if (focused) {
+      if (!identical(_editing, item)) setState(() => _editing = item);
+      return;
+    }
+    if (identical(_editing, item)) setState(() => _editing = null);
+    // A task left blank goes, as there is nothing to undo.
+    if (widget.todo.removeBlank(item)) _forget(item);
+  }
+
+  void _forget(ChecklistItem item) {
+    _controllers.remove(item)?.dispose();
+    // After the frame, since the field may still hold the node.
+    final node = _focusNodes.remove(item);
+    if (node != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => node.dispose());
+    }
+  }
+
+  void _focus(FocusNode node, TextEditingController controller, int offset) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      controller.selection = TextSelection.collapsed(
+        offset: offset.clamp(0, controller.text.length),
+      );
+      node.requestFocus();
+    });
+  }
+
+  /// Enter in a task: the text after the cursor moves to a new task below.
+  void _split(ChecklistItem item) {
+    final controller = _controller(item);
+    final cursor = controller.selection.isValid
+        ? controller.selection.baseOffset
+        : controller.text.length;
+    final next = widget.todo.split(item, cursor);
+    if (next == null) return;
+    controller.text = item.text;
+    setState(() => _editing = next);
+    _focus(_focusNode(next), _controller(next), 0);
+  }
+
+  KeyEventResult _onKey(ChecklistItem item, KeyEvent event) {
+    if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
+      return KeyEventResult.ignored;
+    }
+    if (event.logicalKey != LogicalKeyboardKey.backspace ||
+        _controller(item).text.isNotEmpty) {
+      return KeyEventResult.ignored;
+    }
+    // Backspace on an empty task: on to the end of the task above, or to
+    // the line that adds one. Leaving the task removes it.
+    final items = widget.todo.items;
+    final index = items.indexOf(item);
+    ChecklistItem? above;
+    for (var i = index - 1; i >= 0; i--) {
+      final candidate = items[i];
+      if (_controllers.containsKey(candidate) &&
+          candidate.text.trim().isNotEmpty &&
+          (!candidate.checked || _lingering.containsKey(candidate))) {
+        above = candidate;
+        break;
+      }
+    }
+    if (above == null) {
+      _addFocus.requestFocus();
+    } else {
+      _focus(_focusNode(above), _controller(above), above.text.length);
+    }
+    return KeyEventResult.handled;
   }
 
   void _submit(String text) {
@@ -143,8 +256,11 @@ class _QuickTodoCardState extends State<QuickTodoCard> {
     final tasks = todo.tasks;
     final open = tasks.where((i) => !i.checked).length;
     final shown = [
-      for (final i in tasks)
-        if (!i.checked || _lingering.containsKey(i)) i,
+      for (final i in todo.items)
+        if (identical(i, _editing) && !i.checked ||
+            i.text.trim().isNotEmpty &&
+                (!i.checked || _lingering.containsKey(i)))
+          i,
     ];
     final doneTasks = [
       for (final i in tasks)
@@ -168,7 +284,11 @@ class _QuickTodoCardState extends State<QuickTodoCard> {
           animate: animate && seen.add(item),
           child: _TaskRow(
             item: item,
-            onChanged: (checked) => _toggle(item, checked),
+            controller: _controller(item),
+            focusNode: _focusNode(item),
+            onChecked: (checked) => _toggle(item, checked),
+            onTextChanged: (text) => todo.setText(item, text),
+            onSubmitted: () => _split(item),
             onDelete: () => _delete(item),
           ),
         ),
@@ -239,6 +359,10 @@ class _QuickTodoCardState extends State<QuickTodoCard> {
                 key: const Key('quick-todo-add'),
                 controller: _add,
                 focusNode: _addFocus,
+                // Wraps long tasks, but Enter adds the task instead of a
+                // line.
+                maxLines: null,
+                keyboardType: TextInputType.text,
                 textCapitalization: TextCapitalization.sentences,
                 textInputAction: TextInputAction.done,
                 decoration: const InputDecoration(
@@ -246,7 +370,7 @@ class _QuickTodoCardState extends State<QuickTodoCard> {
                   border: InputBorder.none,
                   isDense: true,
                   // A one-line field 48 high, big enough to tap.
-                  contentPadding: EdgeInsets.symmetric(vertical: 14),
+                  contentPadding: EdgeInsets.fromLTRB(0, 12, 12, 12),
                 ),
                 onSubmitted: _submit,
                 onTapOutside: (_) => _addFocus.unfocus(),
@@ -310,58 +434,120 @@ Widget _swipeBackground(ColorScheme colors, Alignment alignment) => Container(
   child: Icon(Icons.delete_outline, color: colors.onErrorContainer),
 );
 
-/// One task: a checkbox and its text, struck through once ticked.
+/// One task: a checkbox and its text, which can be edited, struck
+/// through once ticked. Long text wraps, with the checkbox by its first
+/// line.
 class _TaskRow extends StatelessWidget {
   const _TaskRow({
     required this.item,
-    required this.onChanged,
+    required this.controller,
+    required this.focusNode,
+    required this.onChecked,
+    required this.onTextChanged,
+    required this.onSubmitted,
     required this.onDelete,
   });
 
   final ChecklistItem item;
-  final ValueChanged<bool> onChanged;
+  final TextEditingController controller;
+  final FocusNode focusNode;
+  final ValueChanged<bool> onChecked;
+  final ValueChanged<String> onTextChanged;
+  final VoidCallback onSubmitted;
 
   /// Deletes the task. A swipe does it too, but screen readers and Switch
   /// Access need a named action instead.
   final VoidCallback onDelete;
 
+  void _startEditing(BuildContext context, TapUpDetails details) {
+    final editable = _findEditable(context.findRenderObject());
+    final offset = editable == null
+        ? controller.text.length
+        : editable.getPositionForPoint(details.globalPosition).offset;
+    controller.selection = TextSelection.collapsed(offset: offset);
+    focusNode.requestFocus();
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    // One stop for screen readers: "Buy palm sugar, checkbox, not checked".
-    return MergeSemantics(
-      child: Semantics(
-        customSemanticsActions: {
-          const CustomSemanticsAction(label: 'Delete task'): onDelete,
-        },
-        child: InkWell(
-          borderRadius: BorderRadius.circular(12),
-          onTap: () => onChanged(!item.checked),
-          child: Row(
-            children: [
-              Checkbox(
-                value: item.checked,
-                onChanged: (v) => onChanged(v ?? false),
-              ),
-              Expanded(
-                child: AnimatedDefaultTextStyle(
-                  duration: const Duration(milliseconds: 150),
-                  style: theme.textTheme.bodyLarge!.copyWith(
-                    color: item.checked ? colors.outline : colors.onSurface,
-                    decoration: item.checked
-                        ? TextDecoration.lineThrough
-                        : null,
-                  ),
-                  child: Text(item.text),
-                ),
-              ),
-            ],
+    final style = theme.textTheme.bodyLarge!.copyWith(
+      color: item.checked ? colors.outline : colors.onSurface,
+      decoration: item.checked ? TextDecoration.lineThrough : null,
+    );
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // The checkbox is named after its task for screen readers, and
+        // carries the action that deletes it.
+        ValueListenableBuilder(
+          valueListenable: controller,
+          builder: (context, value, child) => Semantics(
+            label: value.text.trim().isEmpty ? 'Empty task' : value.text,
+            customSemanticsActions: {
+              const CustomSemanticsAction(label: 'Delete task'): onDelete,
+            },
+            child: child,
+          ),
+          child: Checkbox(
+            value: item.checked,
+            onChanged: (v) => onChecked(v ?? false),
           ),
         ),
-      ),
+        Expanded(
+          child: ListenableBuilder(
+            listenable: focusNode,
+            builder: (context, field) {
+              final editing = focusNode.hasFocus;
+              // Until it is tapped, the field leaves drags to the swipe
+              // that deletes the task. A tap puts the cursor where it
+              // lands.
+              return GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                excludeFromSemantics: true,
+                onTapUp: editing
+                    ? null
+                    : (details) => _startEditing(context, details),
+                child: IgnorePointer(ignoring: !editing, child: field),
+              );
+            },
+            child: TextField(
+              controller: controller,
+              focusNode: focusNode,
+              // Wraps long tasks, but Enter adds a task instead of a line.
+              maxLines: null,
+              keyboardType: TextInputType.text,
+              textInputAction: TextInputAction.next,
+              textCapitalization: TextCapitalization.sentences,
+              style: style,
+              decoration: const InputDecoration(
+                hintText: 'Task',
+                border: InputBorder.none,
+                isDense: true,
+                // 12 above and below line the first line up with the
+                // checkbox, and make a one-line task 48 high.
+                contentPadding: EdgeInsets.fromLTRB(0, 12, 12, 12),
+              ),
+              onChanged: onTextChanged,
+              onSubmitted: (_) => onSubmitted(),
+              // Keep the keyboard open; focus moves to the new task.
+              onEditingComplete: () {},
+              onTapOutside: (_) => focusNode.unfocus(),
+            ),
+          ),
+        ),
+      ],
     );
   }
+}
+
+/// Finds the text under [context], to put the cursor where a tap lands.
+RenderEditable? _findEditable(RenderObject? object) {
+  if (object is RenderEditable) return object;
+  RenderEditable? found;
+  object?.visitChildren((child) => found ??= _findEditable(child));
+  return found;
 }
 
 /// Opens up and fades in when first built, if [animate].

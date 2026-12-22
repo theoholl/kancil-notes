@@ -14,8 +14,9 @@ import 'lifted.dart';
 /// own standard text field.
 ///
 /// Enter adds an item below (taking any text after the cursor with it), and
-/// Backspace on an empty item removes it and moves to the item above. Press
-/// and hold an item's checkbox to drag the item to a new place.
+/// Backspace on an empty item removes it and moves to the item above. Empty
+/// items go when the cursor leaves the checklist. Press and hold an item's
+/// checkbox to drag the item to a new place.
 class ChecklistBlockEditor extends StatefulWidget {
   const ChecklistBlockEditor({
     super.key,
@@ -127,8 +128,35 @@ class _ChecklistBlockEditorState extends State<ChecklistBlockEditor> {
     return true;
   }
 
+  /// Removes the empty items, keeping one if all are empty, since a
+  /// checklist always has an item.
+  void _removeEmptyItems() {
+    if (!mounted) return;
+    final empty = [
+      for (final i in _items)
+        if (i.text.trim().isEmpty) i,
+    ];
+    if (empty.length == _items.length) empty.removeAt(0);
+    if (empty.isEmpty) return;
+    setState(() => _items.removeWhere(empty.contains));
+    empty.forEach(_forget);
+    widget.onChanged();
+  }
+
   @override
   Widget build(BuildContext context) {
+    return Focus(
+      // Only listens: tidies up when the cursor leaves the checklist.
+      canRequestFocus: false,
+      skipTraversal: true,
+      onFocusChange: (focused) {
+        if (!focused) _removeEmptyItems();
+      },
+      child: _list(context),
+    );
+  }
+
+  Widget _list(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: ReorderableList(

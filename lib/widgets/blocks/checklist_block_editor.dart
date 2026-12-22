@@ -19,8 +19,8 @@ import 'tap_to_edit.dart';
 /// Enter adds an item below (taking any text after the cursor with it), and
 /// Backspace on an empty item removes it and moves to the item above. Empty
 /// items go when the cursor leaves the checklist. Press and hold an item's
-/// checkbox to drag the item to a new place, and swipe an item aside to
-/// delete it.
+/// checkbox to drag the item to a new place, and, while the checklist is
+/// being edited, swipe an item aside to delete it.
 class ChecklistBlockEditor extends StatefulWidget {
   const ChecklistBlockEditor({
     super.key,
@@ -42,6 +42,9 @@ class _ChecklistBlockEditorState extends State<ChecklistBlockEditor> {
   final Map<String, FocusNode> _focusNodes = {};
 
   List<ChecklistItem> get _items => widget.block.items;
+
+  /// Whether one of the items has the cursor.
+  bool _editing = false;
 
   TextEditingController _controller(ChecklistItem item) => _controllers
       .putIfAbsent(item.id, () => TextEditingController(text: item.text));
@@ -190,6 +193,7 @@ class _ChecklistBlockEditorState extends State<ChecklistBlockEditor> {
       canRequestFocus: false,
       skipTraversal: true,
       onFocusChange: (focused) {
+        if (mounted) setState(() => _editing = focused);
         if (!focused) _removeEmptyItems();
       },
       child: _list(context),
@@ -226,6 +230,11 @@ class _ChecklistBlockEditorState extends State<ChecklistBlockEditor> {
             borderRadius: BorderRadius.circular(12),
             child: Dismissible(
               key: ValueKey(item.id),
+              // Only while the checklist is being edited, so a note being
+              // read or scrolled through can't lose an item.
+              direction: _editing
+                  ? DismissDirection.horizontal
+                  : DismissDirection.none,
               onDismissed: (_) => _delete(item),
               background: swipeToDeleteBackground(
                 context,

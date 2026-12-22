@@ -1225,7 +1225,9 @@ void checklistTests() {
       );
     });
 
-    testWidgets('swiping an item deletes it, with undo', (tester) async {
+    testWidgets('while editing, swiping an item deletes it, with undo', (
+      tester,
+    ) async {
       store = MemoryNoteStore();
       await store.save(
         Note(
@@ -1246,6 +1248,15 @@ void checklistTests() {
       await tester.tap(find.text('Shop'));
       await tester.pumpAndSettle();
 
+      // Reading the note, a swipe does nothing.
+      await tester.drag(find.text('Milk'), const Offset(-500, 0));
+      await tester.pumpAndSettle();
+      expect(find.text('Milk'), findsOneWidget);
+      expect(find.text('Item deleted'), findsNothing);
+
+      // Editing the checklist, it deletes the item.
+      await tester.tap(find.text('Bread'));
+      await tester.pumpAndSettle();
       await tester.drag(find.text('Milk'), const Offset(-500, 0));
       await tester.pumpAndSettle();
       expect(find.text('Milk'), findsNothing);

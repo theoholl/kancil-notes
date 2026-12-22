@@ -16,7 +16,7 @@ import 'note_editor.dart';
 /// It is an ordinary note, pinned with [Note.todoPin], whose first
 /// checklist holds the tasks, so it stays a readable file that search can
 /// find. It is only edited on the home screen. The note is made when the
-/// first task is added.
+/// first task is added, or when the empty card is first folded.
 ///
 /// Ticked tasks stay in the note, ticked, until they are cleared.
 class QuickTodo extends ChangeNotifier {
@@ -73,8 +73,10 @@ class QuickTodo extends ChangeNotifier {
   bool get folded => note?.extra['folded'] == true;
 
   set folded(bool value) {
-    final note = this.note;
-    if (note == null || value == folded) return;
+    if (value == folded) return;
+    // Folding the empty card makes the note, to keep the fold.
+    if (this.note == null) load(Note.quickTodo());
+    final note = this.note!;
     if (value) {
       note.extra['folded'] = true;
     } else {

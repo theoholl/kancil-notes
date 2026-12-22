@@ -322,6 +322,30 @@ void main() {
     expect(find.text('1 left'), findsOneWidget);
   });
 
+  testWidgets('folds up when empty too, and stays folded', (tester) async {
+    final store = MemoryNoteStore();
+    await tester.pumpWidget(KancilApp(store: store));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('quick-todo-add')), findsOneWidget);
+
+    await tester.tap(find.text('To do'));
+    await waitForSave(tester);
+    expect(find.byKey(const Key('quick-todo-add')), findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(KancilApp(store: store));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('quick-todo-add')), findsNothing);
+    // Still no notes, only the folded card.
+    expect(find.text('No notes yet'), findsOneWidget);
+
+    await tester.tap(find.text('To do'));
+    await tester.pumpAndSettle();
+    await addTask(tester, 'Water plants');
+    await waitForSave(tester);
+    expect(savedTasks(store), [('Water plants', false)]);
+  });
+
   testWidgets('search finds the to-do list', (tester) async {
     final store = storeWithTodo([('Water plants', false)], other: 'Trip');
     await tester.pumpWidget(KancilApp(store: store));

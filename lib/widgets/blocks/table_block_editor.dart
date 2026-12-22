@@ -58,7 +58,8 @@ class TableBlockEditor extends StatefulWidget {
   static const maxColumnWidth = 200.0;
 
   /// Space around a cell's text.
-  static const cellPadding = EdgeInsets.symmetric(horizontal: 10, vertical: 10);
+  // 12 above and below make a one-line cell 48 high, big enough to tap.
+  static const cellPadding = EdgeInsets.symmetric(horizontal: 10, vertical: 12);
 
   @override
   State<TableBlockEditor> createState() => _TableBlockEditorState();
@@ -434,6 +435,31 @@ class _TableBlockEditorState extends State<TableBlockEditor> {
     // cell up again by its ids.
     final rowId = _rowIds[row];
     final columnId = _columnIds[column];
+    return Semantics(
+      label: _cellLabel(row, column),
+      child: _cellField(row, column, rowId, columnId, style),
+    );
+  }
+
+  /// What a screen reader says about a cell before its text, so that it
+  /// makes sense on its own: "Plan, row 2", or "Column 2 header".
+  String _cellLabel(int row, int column) {
+    final header = _table.header;
+    if (header && row == 0) return 'Column ${column + 1} header';
+    final name = header ? _table.rows[0][column].trim() : '';
+    final number = header ? row : row + 1;
+    return name.isEmpty
+        ? 'Row $number, column ${column + 1}'
+        : '$name, row $number';
+  }
+
+  Widget _cellField(
+    int row,
+    int column,
+    int rowId,
+    int columnId,
+    TextStyle style,
+  ) {
     return TextField(
       key: ValueKey(('table-cell', rowId, columnId)),
       controller: _controller(row, column),

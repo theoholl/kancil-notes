@@ -33,6 +33,17 @@ String cellText(WidgetTester tester, int index) =>
 bool cellHasFocus(WidgetTester tester, int index) =>
     tester.widget<TextField>(cells().at(index)).focusNode!.hasFocus;
 
+const rowTab = Key('table-row-tab');
+const columnTab = Key('table-column-tab');
+
+/// Opens the menu of the focused cell's row or column tab and taps [item].
+Future<void> useTab(WidgetTester tester, Key tab, Key item) async {
+  await tester.tap(find.byKey(tab));
+  await tester.pumpAndSettle();
+  await tester.tap(find.byKey(item));
+  await tester.pumpAndSettle();
+}
+
 void main() {
   group('TableBlock JSON', () {
     test('round-trips rows and the header', () {
@@ -174,7 +185,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(cells(), findsNWidgets(9));
       expect(cellHasFocus(tester, 0), isTrue);
-      expect(find.byType(TableBar), findsOneWidget);
+      expect(find.byKey(rowTab), findsOneWidget);
+      expect(find.byKey(columnTab), findsOneWidget);
       expect(find.byTooltip('Delete block'), findsOneWidget);
     });
 
@@ -225,7 +237,7 @@ void main() {
       });
     });
 
-    group('the table bar', () {
+    group('the row and column tabs', () {
       setUp(() {
         note.blocks.add(
           TableBlock(
@@ -244,33 +256,54 @@ void main() {
         await tester.pumpAndSettle();
       }
 
-      testWidgets('shows only while a cell is edited', (tester) async {
+      testWidgets('show only while a cell is edited', (tester) async {
         await openNote(tester);
-        expect(find.byType(TableBar), findsNothing);
+        expect(find.byKey(rowTab), findsNothing);
+        expect(find.byKey(const Key('table-add-row')), findsNothing);
         await tester.tap(cells().at(0));
         await tester.pumpAndSettle();
-        expect(find.byType(TableBar), findsOneWidget);
-        // Moving to another cell keeps it.
+        expect(find.byKey(rowTab), findsOneWidget);
+        expect(find.byKey(columnTab), findsOneWidget);
+        expect(find.byKey(const Key('table-add-row')), findsOneWidget);
+        final first = tester.getCenter(find.byKey(rowTab));
+        // Moving to another cell moves them.
         await tester.tap(cells().at(3));
         await tester.pumpAndSettle();
-        expect(find.byType(TableBar), findsOneWidget);
+        expect(find.byKey(rowTab), findsOneWidget);
+        expect(tester.getCenter(find.byKey(rowTab)).dy, greaterThan(first.dy));
         await tester.tap(find.byTooltip('Done'));
         await tester.pumpAndSettle();
-        expect(find.byType(TableBar), findsNothing);
+        expect(find.byKey(rowTab), findsNothing);
+        expect(find.byKey(columnTab), findsNothing);
+      });
+
+      testWidgets("a tab's menu names its row or column and keeps the "
+          'cursor in the cell', (tester) async {
+        await editCell(tester, 3);
+        await tester.tap(find.byKey(rowTab));
+        await tester.pumpAndSettle();
+        expect(find.text('Row “Milk”'), findsOneWidget);
+        expect(cellHasFocus(tester, 3), isTrue);
+        // Tapping the tab again closes it.
+        await tester.tap(find.byKey(rowTab));
+        await tester.pumpAndSettle();
+        expect(find.text('Row “Milk”'), findsNothing);
+        await tester.tap(find.byKey(columnTab));
+        await tester.pumpAndSettle();
+        expect(find.text('Column “Qty”'), findsOneWidget);
+        expect(cellHasFocus(tester, 3), isTrue);
       });
 
       testWidgets('adds a row below and a column to the right', (tester) async {
         await editCell(tester, 0);
-        await tester.tap(find.byKey(const Key('table-add-row')));
-        await tester.pumpAndSettle();
+        await useTab(tester, rowTab, const Key('table-add-row-below'));
         // The new row's first cell has the cursor.
         expect(cells(), findsNWidgets(6));
         expect(cellHasFocus(tester, 2), isTrue);
         await tester.enterText(cells().at(2), 'Eggs');
         await tester.pumpAndSettle();
 
-        await tester.tap(find.byKey(const Key('table-add-column')));
-        await tester.pumpAndSettle();
+        await useTab(tester, columnTab, const Key('table-add-column-right'));
         expect(cells(), findsNWidgets(9));
         expect(cellHasFocus(tester, 4), isTrue);
         await waitForSave(tester);
@@ -285,8 +318,7 @@ void main() {
         tester,
       ) async {
         await editCell(tester, 1);
-        await tester.tap(find.byKey(const Key('table-delete-column')));
-        await tester.pumpAndSettle();
+        await useTab(tester, columnTab, const Key('table-delete-column'));
         // Next on the last cell adds a row while the Undo bar shows.
         await tester.tap(cells().at(1));
         await tester.pumpAndSettle();
@@ -313,8 +345,7 @@ void main() {
         tester,
       ) async {
         await editCell(tester, 3);
-        await tester.tap(find.byKey(const Key('table-delete-row')));
-        await tester.pumpAndSettle();
+        await useTab(tester, rowTab, const Key('table-delete-row'));
         final table = note.blocks[1] as TableBlock;
         // Changed behind the bar's back, as a later edit could.
         table.removeColumn(1);
@@ -329,8 +360,7 @@ void main() {
 
       testWidgets('deletes a row and a column, with undo', (tester) async {
         await editCell(tester, 3);
-        await tester.tap(find.byKey(const Key('table-delete-row')));
-        await tester.pumpAndSettle();
+        await useTab(tester, rowTab, const Key('table-delete-row'));
         expect(cells(), findsNWidgets(2));
         expect(find.text('Row deleted'), findsOneWidget);
         await tester.tap(find.text('Undo'));
@@ -340,11 +370,12 @@ void main() {
 
         await tester.tap(cells().at(1));
         await tester.pumpAndSettle();
-        await tester.tap(find.byKey(const Key('table-delete-column')));
-        await tester.pumpAndSettle();
+        await useTab(tester, columnTab, const Key('table-delete-column'));
         expect(cells(), findsNWidgets(2));
         // The last column can't go.
-        final button = tester.widget<IconButton>(
+        await tester.tap(find.byKey(columnTab));
+        await tester.pumpAndSettle();
+        final button = tester.widget<MenuItemButton>(
           find.byKey(const Key('table-delete-column')),
         );
         expect(button.onPressed, isNull);
@@ -356,15 +387,85 @@ void main() {
       });
 
       testWidgets('turns the header off and on', (tester) async {
-        await editCell(tester, 0);
-        await tester.tap(find.byKey(const Key('table-header')));
+        await editCell(tester, 3);
+        // Only the first row's menu has it.
+        await tester.tap(find.byKey(rowTab));
         await tester.pumpAndSettle();
+        expect(find.byKey(const Key('table-header')), findsNothing);
+        await tester.tap(cells().at(0));
+        await tester.pumpAndSettle();
+        await useTab(tester, rowTab, const Key('table-header'));
         await waitForSave(tester);
         expect(savedBlock(store, 'n1', 1).containsKey('header'), isFalse);
-        await tester.tap(find.byKey(const Key('table-header')));
-        await tester.pumpAndSettle();
+        await useTab(tester, rowTab, const Key('table-header'));
         await waitForSave(tester);
         expect(savedBlock(store, 'n1', 1)['header'], isTrue);
+      });
+
+      testWidgets('adds a row above and a column to the left', (tester) async {
+        await editCell(tester, 3);
+        await useTab(tester, rowTab, const Key('table-add-row-above'));
+        // The new row's first cell has the cursor.
+        expect(cellHasFocus(tester, 2), isTrue);
+        await tester.tap(cells().at(5));
+        await tester.pumpAndSettle();
+        await useTab(tester, columnTab, const Key('table-add-column-left'));
+        expect(cellHasFocus(tester, 7), isTrue);
+        await waitForSave(tester);
+        expect(savedBlock(store, 'n1', 1)['rows'], [
+          ['Item', '', 'Qty'],
+          ['', '', ''],
+          ['Milk', '', '1 l'],
+        ]);
+      });
+
+      testWidgets('moves rows and columns, keeping the cursor in the cell', (
+        tester,
+      ) async {
+        await editCell(tester, 3);
+        await tester.enterText(cells().at(3), '2 l');
+        await useTab(tester, rowTab, const Key('table-move-row-up'));
+        await useTab(tester, columnTab, const Key('table-move-column-left'));
+        expect(cellHasFocus(tester, 0), isTrue);
+        expect(cellText(tester, 0), '2 l');
+        // Already first: no further.
+        await tester.tap(find.byKey(rowTab));
+        await tester.pumpAndSettle();
+        final up = tester.widget<FilledButton>(
+          find.byKey(const Key('table-move-row-up')),
+        );
+        expect(up.onPressed, isNull);
+        await waitForSave(tester);
+        expect(savedBlock(store, 'n1', 1)['rows'], [
+          ['2 l', 'Milk'],
+          ['Qty', 'Item'],
+        ]);
+        await tester.tap(find.byKey(const Key('table-move-row-down')));
+        await tester.pumpAndSettle();
+        await waitForSave(tester);
+        expect(savedBlock(store, 'n1', 1)['rows'], [
+          ['Qty', 'Item'],
+          ['2 l', 'Milk'],
+        ]);
+      });
+
+      testWidgets('the dashed buttons add a row and a column at the end', (
+        tester,
+      ) async {
+        await editCell(tester, 0);
+        await tester.tap(find.byKey(const Key('table-add-row')));
+        await tester.pumpAndSettle();
+        expect(cellHasFocus(tester, 4), isTrue);
+        await tester.tap(find.byKey(const Key('table-add-column')));
+        await tester.pumpAndSettle();
+        // The new row's new last cell.
+        expect(cellHasFocus(tester, 8), isTrue);
+        await waitForSave(tester);
+        expect(savedBlock(store, 'n1', 1)['rows'], [
+          ['Item', 'Qty', ''],
+          ['Milk', '1 l', ''],
+          ['', '', ''],
+        ]);
       });
     });
 
@@ -382,8 +483,7 @@ void main() {
       await openNote(tester);
       await tester.tap(cells().at(0));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('table-add-row')));
-      await tester.pumpAndSettle();
+      await useTab(tester, rowTab, const Key('table-add-row-below'));
       // Typing in "b", now the third row, changes the right cell.
       await tester.enterText(cells().at(2), 'b2');
       await waitForSave(tester);

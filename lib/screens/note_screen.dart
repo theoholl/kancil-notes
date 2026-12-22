@@ -24,7 +24,6 @@ import '../widgets/blocks/formatting_bar.dart';
 import '../widgets/blocks/image_block_view.dart';
 import '../widgets/blocks/lifted.dart';
 import '../widgets/blocks/note_editing_scope.dart';
-import '../widgets/blocks/table_block_editor.dart';
 import '../widgets/blocks/styled_text_controller.dart';
 import '../widgets/undo_bar.dart';
 
@@ -102,9 +101,6 @@ class _NoteScreenState extends State<NoteScreen> {
     null,
   );
 
-  /// The table being edited, for the row and column buttons.
-  final ValueNotifier<TableEditing?> _tableTarget = ValueNotifier(null);
-
   Note get _note => widget.note;
 
   @override
@@ -133,7 +129,6 @@ class _NoteScreenState extends State<NoteScreen> {
     _lifecycle.dispose();
     _title.dispose();
     _formatTarget.dispose();
-    _tableTarget.dispose();
     _editor.removeListener(_rebuild);
     // The write finishes after the screen is gone; tell the caller when.
     final onClosed = widget.onClosed;
@@ -243,7 +238,6 @@ class _NoteScreenState extends State<NoteScreen> {
   void _deleteBlock(Block block) {
     // Its editor goes away without losing focus first.
     _formatTarget.value = null;
-    _tableTarget.value = null;
     final index = _editor.removeBlock(block);
     if (index < 0) return;
     _messenger.hideCurrentSnackBar();
@@ -552,13 +546,6 @@ class _NoteScreenState extends State<NoteScreen> {
                   child: _blockList(theme, blocks),
                 ),
               ),
-              // Sits right above the keyboard while a table is edited.
-              ValueListenableBuilder(
-                valueListenable: _tableTarget,
-                builder: (context, editing, _) => editing == null
-                    ? const SizedBox.shrink()
-                    : TableBar(editing: editing),
-              ),
               // Sits right above the keyboard while a text block is edited.
               ValueListenableBuilder(
                 valueListenable: _formatTarget,
@@ -582,7 +569,6 @@ class _NoteScreenState extends State<NoteScreen> {
       },
       child: NoteEditingScope(
         formatTarget: _formatTarget,
-        tableTarget: _tableTarget,
         loadImage: widget.store.loadImage,
         child: scaffold,
       ),

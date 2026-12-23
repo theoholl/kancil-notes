@@ -4,6 +4,7 @@
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../models/bullets.dart';
 import '../../models/inline_styles.dart';
 
 /// A text controller that also knows which parts of the text are bold or
@@ -16,6 +17,14 @@ import '../../models/inline_styles.dart';
 ///
 /// Pasting a web address over selected text links that text instead of
 /// replacing it.
+///
+/// Lines that start with [bulletMarker] are bullet lines (see
+/// `bullets.dart`), and the controller keeps them working like a list:
+/// typing `- ` at the start of a line makes a bullet, Enter on a bullet
+/// starts the next one or, on an empty bullet, ends the list, Backspace
+/// just after a bullet takes it away, and the cursor never stops inside
+/// one. All of this follows the text as it changes, rather than key
+/// presses, because phone keyboards rarely send those.
 class StyledTextController extends TextEditingController {
   StyledTextController({String text = '', List<StyleRange> styles = const []})
     : _styles = StyleMap.fromRanges(text.length, styles),
@@ -48,8 +57,13 @@ class StyledTextController extends TextEditingController {
   List<StyleRange> get styleRanges => _styles.toRanges();
 
   @override
-  set value(TextEditingValue newValue) {
+  set value(TextEditingValue value) {
     final old = super.value;
+    final newValue = value.text != old.text
+        ? _followBulletRules(old, value)
+        : value.selection != old.selection
+        ? _keepCursorOutOfMarker(old, value)
+        : value;
     final pastedUrl = _pastedUrl(old, newValue);
     if (pastedUrl != null) {
       final sel = old.selection;
@@ -71,6 +85,7 @@ class StyledTextController extends TextEditingController {
         _styles = earlier.copy();
       } else {
         _followEdit(old.text, newValue.text);
+        _unstyleMarkers(newValue.text);
       }
       _pending = null;
       _revision++;
@@ -212,7 +227,19 @@ class StyledTextController extends TextEditingController {
         style,
       );
     }
-    return _styles.allHave(style, sel.start, sel.end);
+    return _allHaveOutsideMarkers(style, sel.start, sel.end);
+  }
+
+  /// Whether every character from [start] to [end] that is not part of a
+  /// bullet has [style]. Bullets are never styled.
+  bool _allHaveOutsideMarkers(String style, int start, int end) {
+    var any = false;
+    for (var j = start; j < end; j++) {
+      if (isInMarker(text, j)) continue;
+      if (!_styles.stylesAt(j).contains(style)) return false;
+      any = true;
+    }
+    return any;
   }
 
   /// Turns [style] on for the selected text, or off if all of it has it
@@ -226,12 +253,198 @@ class StyledTextController extends TextEditingController {
           ? ({...current}..remove(style))
           : {...current, style};
     } else {
-      final on = !_styles.allHave(style, sel.start, sel.end);
+      final on = !_allHaveOutsideMarkers(style, sel.start, sel.end);
       _styles.apply(style, sel.start, sel.end, on);
+      _unstyleMarkers(text);
       _revision++;
       _remember();
     }
     notifyListeners();
+  }
+
+  /// Whether the line with the cursor, or where the selection starts, is a
+  /// bullet line.
+  bool get isBulletLine {
+    final sel = selection;
+    if (!sel.isValid) return false;
+    return isBulletAt(text, lineStartAt(text, sel.start));
+  }
+
+  /// Turns the lines the selection touches into bullets, or back into
+  /// plain lines when they all are bullets already. Empty lines in a
+  /// selection of several lines are left as they are.
+  void toggleBullets() {
+    final sel = selection.isValid
+        ? selection
+        : TextSelection.collapsed(offset: text.length);
+    final starts = lineStartsBetween(text, sel.start, sel.end);
+    final remove = starts.every((s) => isBulletAt(text, s));
+    var newText = text;
+    var base = sel.baseOffset, extent = sel.extentOffset;
+    // From the last line up, so earlier positions stay put.
+    for (final start in starts.reversed) {
+      if (remove) {
+        newText = newText.replaceRange(start, start + bulletMarkerLength, '');
+        _styles.replace(start, start + bulletMarkerLength, 0, const {});
+        base = _afterRemoving(base, start);
+        extent = _afterRemoving(extent, start);
+      } else {
+        if (isBulletAt(newText, start)) continue;
+        final empty = lineEndAt(newText, start) == start;
+        if (empty && starts.length > 1) continue;
+        newText = newText.replaceRange(start, start, bulletMarker);
+        _styles.replace(start, start, bulletMarkerLength, const {});
+        if (base >= start) base += bulletMarkerLength;
+        if (extent >= start) extent += bulletMarkerLength;
+      }
+    }
+    if (newText == text) return;
+    _pending = null;
+    _revision++;
+    super.value = TextEditingValue(
+      text: newText,
+      selection: TextSelection(baseOffset: base, extentOffset: extent),
+    );
+    _remember();
+  }
+
+  static int _afterRemoving(int offset, int markerStart) =>
+      offset <= markerStart
+      ? offset
+      : offset <= markerStart + bulletMarkerLength
+      ? markerStart
+      : offset - bulletMarkerLength;
+
+  /// Takes any style off the bullets of [text], so that a bullet never
+  /// shows bold or a link.
+  void _unstyleMarkers(String text) {
+    for (final start in bulletLineStarts(text)) {
+      if (_styles.stylesAt(start).isNotEmpty ||
+          _styles.stylesAt(start + 1).isNotEmpty) {
+        _styles.replace(start, start + bulletMarkerLength, 2, const {});
+      }
+    }
+  }
+
+  /// Changes the edit from [old] to [next] where it touches a bullet, as
+  /// described on the class.
+  static TextEditingValue _followBulletRules(
+    TextEditingValue old,
+    TextEditingValue next,
+  ) {
+    final before = old.text, after = next.text;
+    final sel = old.selection;
+    if (!sel.isValid) return next;
+
+    TextEditingValue result(String text, int cursor) => TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: cursor),
+    );
+
+    // Enter, which may replace a selection.
+    if (after == before.replaceRange(sel.start, sel.end, '\n')) {
+      final at = sel.start;
+      final start = lineStartAt(before, at);
+      if (isBulletAt(before, start) && at >= start + bulletMarkerLength) {
+        if (sel.isCollapsed &&
+            lineEndAt(before, start) == start + bulletMarkerLength) {
+          // Enter on an empty bullet ends the list.
+          return result(before.replaceRange(start, at, ''), start);
+        }
+        return result(
+          after.replaceRange(at + 1, at + 1, bulletMarker),
+          at + 1 + bulletMarkerLength,
+        );
+      }
+      return next;
+    }
+
+    if (sel.isCollapsed) {
+      final c = sel.baseOffset;
+      // Backspace.
+      if (c > 0 && after == before.replaceRange(c - 1, c, '')) {
+        final start = lineStartAt(before, c);
+        if (c == start + bulletMarkerLength && isBulletAt(before, start)) {
+          // Just after a bullet: take the bullet away.
+          return result(before.replaceRange(start, c, ''), start);
+        }
+        if (before[c - 1] == '\n' && isBulletAt(before, c)) {
+          // Joining a bullet line to the line above takes its bullet away.
+          return result(
+            before.replaceRange(c - 1, c + bulletMarkerLength, ''),
+            c - 1,
+          );
+        }
+        return next;
+      }
+      // Delete, at the end of the line above a bullet.
+      if (c < before.length &&
+          before[c] == '\n' &&
+          after == before.replaceRange(c, c + 1, '') &&
+          isBulletAt(before, c + 1)) {
+        return result(
+          before.replaceRange(c, c + 1 + bulletMarkerLength, ''),
+          c,
+        );
+      }
+      // `- ` or `* ` typed at the start of a line.
+      if (c > 0 &&
+          after == before.replaceRange(c, c, ' ') &&
+          (before[c - 1] == '-' || before[c - 1] == '*') &&
+          lineStartAt(before, c - 1) == c - 1) {
+        return next.copyWith(
+          text: after.replaceRange(c - 1, c + 1, bulletMarker),
+          composing: TextRange.empty,
+        );
+      }
+    }
+
+    // Pasted lines that start with `- ` or `* ` become bullets. The marker
+    // is as long as those, so nothing moves.
+    final pasted = after.length - (before.length - (sel.end - sel.start));
+    if (pasted > 1 &&
+        after.startsWith(before.substring(0, sel.start)) &&
+        after.endsWith(before.substring(sel.end))) {
+      var text = after;
+      for (final start in lineStartsBetween(
+        after,
+        sel.start,
+        sel.start + pasted,
+      )) {
+        if (start < sel.start) continue;
+        if (text.startsWith('- ', start) || text.startsWith('* ', start)) {
+          text = text.replaceRange(start, start + 2, bulletMarker);
+        }
+      }
+      if (text != after) return next.copyWith(text: text);
+    }
+    return next;
+  }
+
+  /// Moves a cursor that would stop inside or just before a bullet to just
+  /// after it, or, when it steps left from there, to the end of the line
+  /// above.
+  static TextEditingValue _keepCursorOutOfMarker(
+    TextEditingValue old,
+    TextEditingValue next,
+  ) {
+    final sel = next.selection;
+    if (!sel.isValid || !sel.isCollapsed) return next;
+    final text = next.text;
+    final start = lineStartAt(text, sel.baseOffset);
+    if (!isBulletAt(text, start) ||
+        sel.baseOffset >= start + bulletMarkerLength) {
+      return next;
+    }
+    // One step left from just after the bullet, as with the arrow key.
+    final movingLeft =
+        sel.baseOffset == start + 1 &&
+        old.selection.isCollapsed &&
+        old.selection.baseOffset == start + bulletMarkerLength;
+    final offset = movingLeft && start > 0
+        ? start - 1
+        : start + bulletMarkerLength;
+    return next.copyWith(selection: TextSelection.collapsed(offset: offset));
   }
 
   @override
@@ -245,6 +458,9 @@ class StyledTextController extends TextEditingController {
     final cuts = <int>{0, text.length};
     for (final run in _styles.runs) {
       cuts.add(run.start);
+    }
+    for (final start in bulletLineStarts(text)) {
+      cuts.addAll([start, start + bulletMarkerLength]);
     }
     if (showComposing) cuts.addAll([composing.start, composing.end]);
     final sorted = cuts.toList()..sort();
@@ -267,6 +483,16 @@ class StyledTextController extends TextEditingController {
   TextSpan _span(BuildContext context, int start, int end, bool composing) {
     final styles = _styles.stylesAt(start);
     final linked = styles.any(_isLink);
+    if (isInMarker(text, start)) {
+      // Muted, so the words stand out more than the bullets.
+      return TextSpan(
+        text: text.substring(start, end),
+        style: TextStyle(
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+          decoration: composing ? TextDecoration.underline : null,
+        ),
+      );
+    }
     return TextSpan(
       text: text.substring(start, end),
       style: TextStyle(

@@ -13,6 +13,7 @@ JSON file on your device.
   <img src="docs/screenshots/add-block.png" width="200" alt="Choosing a block type to add">
   <img src="docs/screenshots/formatting.png" width="200" alt="Bold and italic text, with the formatting bar">
   <img src="docs/screenshots/link.png" width="200" alt="The cursor in a link, with its address and a remove button in the bar">
+  <img src="docs/screenshots/bullets.png" width="200" alt="A text block with a bullet list, and the bullet button lit in the formatting bar">
   <img src="docs/screenshots/image-block.png" width="200" alt="An image block with three thumbnails and +2, being edited">
   <img src="docs/screenshots/table.png" width="200" alt="A table being edited, with tabs on the row and column of the cell and dashed buttons to add a row or column">
   <img src="docs/screenshots/image-viewer.png" width="200" alt="The third of five pictures shown full screen">
@@ -40,6 +41,13 @@ JSON file on your device.
   or tap it with nothing selected to add new linked text. Pasting a web
   address over selected text links it too. With the cursor in a link, the
   bar shows its address, which opens it, and buttons to edit or remove it
+- Bullet lists in text blocks. Type `- ` (or `* `) at the start of a line,
+  or tap the bullet button in the formatting bar (Ctrl+Shift+8), to make
+  the line a bullet; the button turns every selected line into bullets
+  and back. Enter starts the next bullet, Enter on an empty bullet ends the
+  list, and Backspace just after a bullet takes it away. A bullet is saved
+  as a `•` at the start of the line, so the note file stays plain text.
+  A bullet long enough to wrap continues at the left edge
 - Checklist blocks: Enter adds an item (splitting the text at the cursor),
   Backspace on an empty item removes it, empty items go when you leave the
   checklist, ticked items are struck through, pressing and holding a

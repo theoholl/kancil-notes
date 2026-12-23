@@ -789,6 +789,39 @@ void main() {
       expect((span.children![1] as TextSpan).style!.fontWeight, isNull);
     });
 
+    testWidgets('the bullet button makes the line a bullet and saves it', (
+      tester,
+    ) async {
+      await openNote(tester);
+      await tester.tap(blockFields().at(1));
+      await tester.pumpAndSettle();
+      final button = find.byKey(const Key('format-bullets'));
+      expect(find.byTooltip('Bulleted list'), findsOneWidget);
+      expect(tester.widget<IconButton>(button).isSelected, isFalse);
+
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      expect(tester.widget<IconButton>(button).isSelected, isTrue);
+      await waitForSave(tester);
+      expect(savedTexts(store, 'n1')[1], '• two');
+
+      // Enter starts the next bullet.
+      final controller = tester
+          .widget<TextField>(blockFields().at(1))
+          .controller!;
+      controller.selection = const TextSelection.collapsed(offset: 5);
+      await tester.pump();
+      tester.testTextInput.enterText('• two\n');
+      await tester.pumpAndSettle();
+      expect(controller.text, '• two\n• ');
+
+      // And the button again takes the bullet away.
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      expect(controller.text, '• two\n');
+      expect(tester.widget<IconButton>(button).isSelected, isFalse);
+    });
+
     /// Answers clipboard reads with [text].
     void mockClipboard(WidgetTester tester, String? text) {
       tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(

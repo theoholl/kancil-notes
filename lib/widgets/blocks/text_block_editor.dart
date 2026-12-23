@@ -12,7 +12,7 @@ import 'styled_text_controller.dart';
 
 /// Edits a text block with Flutter's standard text field, so the platform
 /// keyboard, autocorrect and selection all work as usual. Parts of the
-/// text can be bold or italic.
+/// text can be bold or italic, and lines can be bullets.
 class TextBlockEditor extends StatefulWidget {
   const TextBlockEditor({
     super.key,
@@ -98,6 +98,12 @@ class _TextBlockEditorState extends State<TextBlockEditor> {
             meta: meta,
           ): () =>
               _controller.toggle(InlineStyle.italic),
+          SingleActivator(
+            LogicalKeyboardKey.digit8,
+            control: !meta,
+            meta: meta,
+            shift: true,
+          ): _controller.toggleBullets,
         },
       },
       child: TextField(

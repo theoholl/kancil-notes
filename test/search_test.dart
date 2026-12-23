@@ -42,10 +42,23 @@ Future<void> openSearch(WidgetTester tester, MemoryNoteStore store) async {
 }
 
 void main() {
-  testWidgets('there is no search while there are no notes', (tester) async {
+  testWidgets('the search button shows on a first start', (tester) async {
     await tester.pumpWidget(KancilApp(store: MemoryNoteStore()));
     await tester.pumpAndSettle();
-    expect(find.byTooltip('Search notes'), findsNothing);
+    expect(find.text('No notes yet'), findsOneWidget);
+    expect(find.byTooltip('Search notes'), findsOneWidget);
+
+    // With nothing to find, the search opens empty and says so.
+    await tester.tap(find.byTooltip('Search notes'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('search-field')), 'durian');
+    // Kancil keeps sniffing, so the screen never settles.
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('No notes match “durian”'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Close search'));
+    await tester.pumpAndSettle();
+    expect(find.text('No notes yet'), findsOneWidget);
   });
 
   testWidgets('finds a note by a checklist item and opens it', (tester) async {

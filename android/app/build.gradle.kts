@@ -55,3 +55,9 @@ kotlin {
 flutter {
     source = "../.."
 }
+
+dependencies {
+    // FileProvider, for sharing a note's file. The same version
+    // image_picker already brings.
+    implementation("androidx.core:core:1.18.0")
+}

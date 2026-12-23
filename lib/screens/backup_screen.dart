@@ -125,40 +125,8 @@ class _BackupScreenState extends State<BackupScreen> {
 
   /// Says why a file can't be restored. True if the person wants to pick
   /// another file.
-  Future<bool?> _showProblem(BackupException e) {
-    final newer = e.problem == BackupProblem.newerVersion;
-    final name = e.fileName == null ? 'This file' : '“${e.fileName}”';
-    return showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        // Centred, so the dialog doesn't stretch the drawing.
-        icon: const Center(
-          child: ExcludeSemantics(child: KancilMascot(width: 96)),
-        ),
-        title: Text(
-          newer ? 'Update Kancil first' : 'Kancil can’t read this file',
-        ),
-        content: Text(
-          newer
-              ? 'This backup was made by a newer version of Kancil. Update '
-                    'Kancil on this phone, then open the file again.'
-              : '$name isn’t a Kancil backup, or it is damaged. Nothing on '
-                    'this phone was changed.',
-        ),
-        actions: [
-          if (!newer)
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(true),
-              child: const Text('Choose another file'),
-            ),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('OK'),
-          ),
-        ],
-      ),
-    );
-  }
+  Future<bool?> _showProblem(BackupException e) =>
+      showBackupProblem(context, e, canPickAnother: true);
 
   @override
   Widget build(BuildContext context) {
@@ -419,6 +387,9 @@ class RestoreSheet extends StatelessWidget {
         ],
       ),
     );
+    final shared = backup.isSharedNote
+        ? backup.notes.where((n) => !n.isQuickTodo).firstOrNull
+        : null;
     return SafeArea(
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
@@ -429,27 +400,46 @@ class RestoreSheet extends StatelessWidget {
             Semantics(
               header: true,
               child: Text(
-                'Restore this backup?',
+                !backup.isSharedNote
+                    ? 'Restore this backup?'
+                    : shared == null
+                    ? 'This file has no note'
+                    : 'Add “${shared.displayTitle}” to your notes?',
                 style: theme.textTheme.headlineSmall,
               ),
             ),
             const SizedBox(height: 12),
-            if (created != null)
-              fact(Icons.event_outlined, 'Saved ${formatDateTime(created)}'),
-            fact(Icons.description_outlined, countOf(contents.notes, 'note')),
-            fact(Icons.image_outlined, countOf(contents.pictures, 'picture')),
-            if (contents.todoTasks != null)
-              fact(
-                Icons.checklist,
-                'To do list',
-                countOf(contents.todoTasks!, 'task'),
-              ),
-            if (backup.unreadableNotes > 0)
-              fact(
-                Icons.warning_amber_outlined,
-                '${countOf(backup.unreadableNotes, 'note')} can’t be read '
-                'and will be skipped',
-              ),
+            if (backup.isSharedNote) ...[
+              if (shared != null)
+                fact(
+                  Icons.image_outlined,
+                  contents.pictures == 0
+                      ? 'No pictures'
+                      : countOf(contents.pictures, 'picture'),
+                ),
+              if (backup.unreadableNotes > 0)
+                fact(
+                  Icons.warning_amber_outlined,
+                  'The note can’t be read. It may be damaged.',
+                ),
+            ] else ...[
+              if (created != null)
+                fact(Icons.event_outlined, 'Saved ${formatDateTime(created)}'),
+              fact(Icons.description_outlined, countOf(contents.notes, 'note')),
+              fact(Icons.image_outlined, countOf(contents.pictures, 'picture')),
+              if (contents.todoTasks != null)
+                fact(
+                  Icons.checklist,
+                  'To do list',
+                  countOf(contents.todoTasks!, 'task'),
+                ),
+              if (backup.unreadableNotes > 0)
+                fact(
+                  Icons.warning_amber_outlined,
+                  '${countOf(backup.unreadableNotes, 'note')} can’t be read '
+                  'and will be skipped',
+                ),
+            ],
             const SizedBox(height: 12),
             DecoratedBox(
               decoration: BoxDecoration(
@@ -459,9 +449,12 @@ class RestoreSheet extends StatelessWidget {
               child: Padding(
                 padding: const EdgeInsets.all(12),
                 child: Text(
-                  'Nothing on this phone is deleted. If a note is on both, '
-                  'Kancil keeps the copy changed last. To do tasks are added '
-                  'to yours.',
+                  backup.isSharedNote
+                      ? 'It is added as a new note, even if you already have '
+                            'a copy. Nothing on this phone changes.'
+                      : 'Nothing on this phone is deleted. If a note is on '
+                            'both, Kancil keeps the copy changed last. To do '
+                            'tasks are added to yours.',
                   style: theme.textTheme.bodyMedium?.copyWith(
                     color: colors.onSurfaceVariant,
                   ),
@@ -478,10 +471,11 @@ class RestoreSheet extends StatelessWidget {
                   onPressed: () => Navigator.of(context).pop(false),
                   child: const Text('Cancel'),
                 ),
-                FilledButton(
-                  onPressed: () => Navigator.of(context).pop(true),
-                  child: const Text('Restore'),
-                ),
+                if (!backup.isSharedNote || shared != null)
+                  FilledButton(
+                    onPressed: () => Navigator.of(context).pop(true),
+                    child: Text(backup.isSharedNote ? 'Add note' : 'Restore'),
+                  ),
               ],
             ),
           ],
@@ -489,6 +483,47 @@ class RestoreSheet extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Says why a file can't be restored or added. With [canPickAnother], it
+/// offers to pick another file, and answers true if the person wants to.
+Future<bool?> showBackupProblem(
+  BuildContext context,
+  BackupException e, {
+  bool canPickAnother = false,
+}) {
+  final newer = e.problem == BackupProblem.newerVersion;
+  final name = e.fileName == null ? 'This file' : '“${e.fileName}”';
+  return showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      // Centred, so the dialog doesn't stretch the drawing.
+      icon: const Center(
+        child: ExcludeSemantics(child: KancilMascot(width: 96)),
+      ),
+      title: Text(
+        newer ? 'Update Kancil first' : 'Kancil can’t read this file',
+      ),
+      content: Text(
+        newer
+            ? 'This file was made by a newer version of Kancil. Update '
+                  'Kancil on this phone, then open the file again.'
+            : '$name isn’t a Kancil file, or it is damaged. Nothing on '
+                  'this phone was changed.',
+      ),
+      actions: [
+        if (!newer && canPickAnother)
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Choose another file'),
+          ),
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop(false),
+          child: const Text('OK'),
+        ),
+      ],
+    ),
+  );
 }
 
 /// "1 note", "12 notes".
@@ -525,6 +560,17 @@ String lastBackupLabel(DateTime at, String? place, {DateTime? now}) {
 
 /// What the home screen says once a backup was restored.
 String restoreMessage(RestoreResult r) {
+  final problems = <String>[
+    if (r.missingPictures > 0)
+      '${countOf(r.missingPictures, 'picture')} couldn’t be restored',
+    if (r.unreadableNotes > 0)
+      '${countOf(r.unreadableNotes, 'note')} couldn’t be read',
+  ];
+  final shared = r.sharedNote;
+  if (shared != null) {
+    final added = '“${shared.displayTitle}” added to your notes';
+    return problems.isEmpty ? added : '$added. ${problems.join(', ')}.';
+  }
   final parts = <String>[];
   if (r.restored > 0) {
     parts.add('${countOf(r.restored, 'note')} restored');
@@ -538,12 +584,6 @@ String restoreMessage(RestoreResult r) {
       : r.alreadyHere > 0
       ? 'Every note was already here'
       : 'The backup has no notes';
-  final problems = <String>[
-    if (r.missingPictures > 0)
-      '${countOf(r.missingPictures, 'picture')} couldn’t be restored',
-    if (r.unreadableNotes > 0)
-      '${countOf(r.unreadableNotes, 'note')} couldn’t be read',
-  ];
   if (problems.isNotEmpty) message += '. ${problems.join(', ')}.';
   return message;
 }

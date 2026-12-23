@@ -584,4 +584,115 @@ void main() {
       expect(newPhone.images.keys, unorderedEquals(phone.images.keys));
     });
   });
+
+  group('sharing one note', () {
+    const tripId = '20261221-100000-aaaaaa';
+
+    Future<Uint8List> sharedFileOf(NoteStore store, String id) async {
+      final sink = MemoryZipSink();
+      final note = (await store.load(id))!;
+      await writeSharedNote(store, note, ZipWriter(sink), now: created);
+      return sink.bytes;
+    }
+
+    test('holds the note and its pictures, and nothing else', () async {
+      final phone = await fullPhone();
+      final bytes = await sharedFileOf(phone, tripId);
+      final zip = await ZipReader.open(MemoryZipSource(bytes));
+      expect(zip.entries.keys.toSet(), {
+        'kancil-backup.json',
+        'notes/$tripId.json',
+        ...phone.images.keys.map((f) => 'notes/$f'),
+      });
+      expect(
+        utf8.decode(await zip.read(zip.entries['notes/$tripId.json']!)),
+        phone.files[tripId],
+        reason: 'the note file is byte for byte what the phone keeps',
+      );
+      final manifest = jsonDecode(
+        utf8.decode(await zip.read(zip.entries[manifestName]!)),
+      ) as Map;
+      expect(manifest['format'], 'kancil-note');
+      expect(manifest['version'], 1);
+      expect(manifest['pictures'], 2);
+
+      final backup = await open(bytes);
+      expect(backup.isSharedNote, isTrue);
+      expect(backup.notes.single.title, 'Trip to Yogyakarta');
+      expect(backup.todo, isNull);
+      expect(backup.contents.pictures, 2);
+    });
+
+    test('a backup is not a shared note', () async {
+      final backup = await open(await backupOf(await fullPhone()));
+      expect(backup.isSharedNote, isFalse);
+    });
+
+    test('is added as a new note, with its pictures', () async {
+      final bytes = await sharedFileOf(await fullPhone(), tripId);
+      final friend = MemoryNoteStore();
+      final now = DateTime(2026, 12, 23, 9);
+      final result = await restoreBackup(friend, await open(bytes), now: now);
+
+      expect(result.added, 1);
+      expect(result.missingPictures, 0);
+      final added = result.sharedNote!;
+      expect(added.id, isNot(tripId));
+      expect(friend.files.keys, [added.id]);
+      final saved = (await friend.load(added.id))!;
+      expect(saved.title, 'Trip to Yogyakarta');
+      expect(saved.updated, now, reason: 'it comes first in the list');
+      expect(saved.blocks.map((b) => b.type), ['text', 'image', 'table']);
+      expect((saved.blocks[1] as ImageBlock).caption, 'Prambanan');
+      expect(friend.images, hasLength(2));
+      for (final file in saved.imageFiles) {
+        expect(friend.images[file], isNotNull);
+      }
+    });
+
+    test('never replaces a note on the phone, even its own', () async {
+      final phone = await fullPhone();
+      final before = phone.files[tripId];
+      final bytes = await sharedFileOf(phone, tripId);
+      await restoreBackup(phone, await open(bytes));
+      await restoreBackup(phone, await open(bytes));
+      expect(phone.files[tripId], before);
+      final trips = phone.files.values.where(
+        (f) => f.contains('Trip to Yogyakarta'),
+      );
+      expect(trips, hasLength(3), reason: 'the original and two copies');
+      expect(phone.images, hasLength(2), reason: 'the pictures are shared');
+    });
+
+    test('says when a picture is missing from the file', () async {
+      final phone = await fullPhone();
+      phone.images.remove(phone.images.keys.first);
+      final bytes = await sharedFileOf(phone, tripId);
+      final result = await restoreBackup(MemoryNoteStore(), await open(bytes));
+      expect(result.added, 1);
+      expect(result.missingPictures, 1);
+    });
+
+    test('the file is named after the note', () {
+      Note titled(String title) => Note(
+        id: 'x',
+        title: title,
+        blocks: [TextBlock(text: 'Body')],
+      );
+      expect(
+        sharedNoteFileName(titled('Trip to Yogyakarta')),
+        'Trip to Yogyakarta.kancil',
+      );
+      expect(sharedNoteFileName(titled('A/B: "plans"?')), 'A B plans.kancil');
+      expect(sharedNoteFileName(titled('..hidden')), 'hidden.kancil');
+      expect(
+        sharedNoteFileName(titled('')),
+        'Body.kancil',
+        reason: 'the first line stands in for a missing title',
+      );
+      expect(sharedNoteFileName(Note(id: 'x')), 'Untitled.kancil');
+      expect(sharedNoteFileName(titled('?')), 'Note.kancil');
+      expect(sharedNoteFileName(titled('x' * 100)), '${'x' * 60}.kancil');
+    });
+  });
 }

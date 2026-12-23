@@ -39,6 +39,7 @@ class NoteScreen extends StatefulWidget {
     required this.note,
     this.isNew = false,
     this.onClosed,
+    this.onShare,
     this.pickImage = pickImagesWithSystem,
   });
 
@@ -48,6 +49,9 @@ class NoteScreen extends StatefulWidget {
 
   /// Called once the last save has finished after the screen closes.
   final VoidCallback? onClosed;
+
+  /// Shares the note as a Kancil file, or null where Kancil can't share.
+  final Future<void> Function(Note note)? onShare;
 
   /// Asks the user for pictures for an image block. Tests replace it.
   final ImagePickerCallback pickImage;
@@ -400,6 +404,15 @@ class _NoteScreenState extends State<NoteScreen> {
     final active = _activeBlock;
     if (active == null) {
       return [
+        if (widget.onShare != null) ...[
+          IconButton.filledTonal(
+            tooltip: 'Share note',
+            style: _roundButtonStyle(),
+            icon: const Icon(Icons.share_outlined),
+            onPressed: _note.isBlank ? null : _shareNote,
+          ),
+          const SizedBox(width: 8),
+        ],
         IconButton.filledTonal(
           tooltip: 'Delete note',
           style: _roundButtonStyle(),
@@ -455,6 +468,24 @@ class _NoteScreenState extends State<NoteScreen> {
         onPressed: _doneEditing,
       ),
     ];
+  }
+
+  /// Saves the latest edits, then offers the note to other apps as a
+  /// Kancil file.
+  Future<void> _shareNote() async {
+    final share = widget.onShare;
+    if (share == null) return;
+    await _editor.flush();
+    if (!mounted) return;
+    try {
+      await share(_note);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Couldn’t share the note')),
+        );
+      }
+    }
   }
 
   /// Closes the note and tells the list to delete it. The list removes

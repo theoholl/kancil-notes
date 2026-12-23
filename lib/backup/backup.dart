@@ -15,6 +15,10 @@
 /// ```
 ///
 /// So a backup stays readable without Kancil: unzip it and open the files.
+///
+/// A note shared with someone else is the same kind of file holding just
+/// that note and its pictures, with `kancil-note` as its format. Opening it
+/// always adds a new note, so it never replaces one already on the phone.
 library;
 
 import 'dart:convert';
@@ -34,6 +38,9 @@ const manifestName = 'kancil-backup.json';
 /// The `format` field of [manifestName].
 const backupFormat = 'kancil-backup';
 
+/// The `format` field of [manifestName] in a file that shares one note.
+const sharedNoteFormat = 'kancil-note';
+
 /// The version of the backup layout. Raise it when a change would make
 /// older versions of Kancil restore a backup wrongly.
 const backupVersion = 1;
@@ -43,6 +50,23 @@ String backupFileName(DateTime now) {
   String two(int n) => n.toString().padLeft(2, '0');
   return 'kancil-backup-${now.year}-${two(now.month)}-${two(now.day)}'
       '.$backupExtension';
+}
+
+/// The name a shared note's file gets: its title, such as
+/// `Trip to Yogyakarta.kancil`, without characters that some apps or file
+/// systems refuse.
+String sharedNoteFileName(Note note) {
+  var name = note.displayTitle
+      .replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1f\x7f]'), ' ')
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
+  // Hidden files start with a dot.
+  name = name.replaceFirst(RegExp(r'^\.+'), '').trim();
+  if (name.runes.length > 60) {
+    name = String.fromCharCodes(name.runes.take(60)).trim();
+  }
+  if (name.isEmpty) name = 'Note';
+  return '$name.$backupExtension';
 }
 
 /// Why a file can't be restored.
@@ -205,6 +229,48 @@ Future<BackupContents> writeBackup(
   return contents;
 }
 
+/// Writes [note] and the pictures it shows into [zip], as a file to share
+/// with someone else, then finishes it. A picture that is gone from the
+/// phone is left out.
+Future<void> writeSharedNote(
+  NoteStore store,
+  Note note,
+  ZipWriter zip, {
+  DateTime? now,
+}) async {
+  now ??= DateTime.now();
+  await zip.addFile(
+    'notes/${note.id}.json',
+    utf8.encode(_noteFile(note)),
+    modified: note.updated,
+  );
+  var pictures = 0;
+  for (final file in note.imageFiles.toSet().toList()..sort()) {
+    if (!isImageFile(file)) continue;
+    final bytes = await store.loadImage(file);
+    if (bytes == null) continue;
+    await zip.addFile('notes/$file', bytes, modified: now);
+    pictures++;
+  }
+  final manifest = {
+    'format': sharedNoteFormat,
+    'version': backupVersion,
+    'created': now.toUtc().toIso8601String(),
+    'notes': 1,
+    'pictures': pictures,
+    'about':
+        'A note shared from Kancil, a free and open source note app. The '
+        'note is a JSON file in the notes folder, with its pictures in '
+        'notes/images. Open this file with Kancil to add the note.',
+  };
+  await zip.addFile(
+    manifestName,
+    utf8.encode('${noteJsonEncoder.convert(manifest)}\n'),
+    modified: now,
+  );
+  await zip.finish();
+}
+
 /// A backup file that has been opened: its notes, read and checked, and
 /// its pictures, read when restored.
 class Backup {
@@ -214,9 +280,14 @@ class Backup {
     required this.notes,
     required this._images,
     required this.unreadableNotes,
+    this.isSharedNote = false,
   });
 
   final ZipReader _zip;
+
+  /// Whether the file shares one note, rather than backing up all of them.
+  /// Its notes are added as new notes.
+  final bool isSharedNote;
 
   /// When the backup was made, if it says.
   final DateTime? created;
@@ -230,8 +301,8 @@ class Backup {
   /// How many note files in the backup couldn't be read and are skipped.
   final int unreadableNotes;
 
-  /// The To do list in the backup, if any.
-  Note? get todo => _todoOf(notes);
+  /// The To do list in the backup, if any. A shared note is never one.
+  Note? get todo => isSharedNote ? null : _todoOf(notes);
 
   BackupContents get contents {
     final todo = this.todo;
@@ -290,7 +361,9 @@ class Backup {
     } on ZipException {
       manifest = null;
     }
-    if (manifest is! Map || manifest['format'] != backupFormat) {
+    final format = manifest is Map ? manifest['format'] : null;
+    if (manifest is! Map ||
+        (format != backupFormat && format != sharedNoteFormat)) {
       throw const BackupException(BackupProblem.notABackup);
     }
     final version = manifest['version'];
@@ -339,6 +412,7 @@ class Backup {
       notes: sortByUpdated(notes),
       images: images,
       unreadableNotes: unreadable,
+      isSharedNote: format == sharedNoteFormat,
     );
   }
 }
@@ -353,7 +427,11 @@ class RestoreResult {
     this.todoRestored = false,
     this.missingPictures = 0,
     this.unreadableNotes = 0,
+    this.sharedNote,
   });
+
+  /// The note added from a shared note file, to open it.
+  final Note? sharedNote;
 
   /// Notes that weren't on the phone. The To do list isn't counted.
   final int added;
@@ -384,6 +462,10 @@ class RestoreResult {
 
 /// Adds the notes of [backup] to [store]. Nothing on the phone is deleted.
 ///
+/// A shared note file ([Backup.isSharedNote]) adds its note as a new note,
+/// with a new file name, even if the phone has a copy of it: it may well
+/// be the person's own note, sent back after a friend changed it.
+///
 /// - A note that isn't on the phone is added.
 /// - A note that is on the phone too (the same file name) keeps whichever
 ///   copy was changed last.
@@ -401,6 +483,7 @@ Future<RestoreResult> restoreBackup(
   Backup backup, {
   DateTime? now,
 }) async {
+  if (backup.isSharedNote) return _addSharedNote(store, backup, now: now);
   final onPhone = {for (final n in await store.listNotes()) n.id: n};
   final phoneTodo = _todoOf(onPhone.values);
   final backupTodo = backup.todo;
@@ -483,5 +566,48 @@ Future<RestoreResult> restoreBackup(
     todoRestored: todoRestored,
     missingPictures: missing,
     unreadableNotes: backup.unreadableNotes,
+  );
+}
+
+/// Adds the note of a shared note file as a new note. See [restoreBackup].
+Future<RestoreResult> _addSharedNote(
+  NoteStore store,
+  Backup backup, {
+  DateTime? now,
+}) async {
+  // A shared note file holds one note; should a hand-made one hold more,
+  // the one changed last is taken.
+  final shared = backup.notes.where((n) => !n.isQuickTodo).firstOrNull;
+  if (shared == null) {
+    return RestoreResult(unreadableNotes: backup.unreadableNotes);
+  }
+  var missing = 0;
+  for (final file in shared.imageFiles.toSet()) {
+    if (!isImageFile(file)) continue;
+    // Picture names are made unique when a picture is added, so one that
+    // is already here is the same picture.
+    if (await store.imageSize(file) != null) continue;
+    final bytes = await backup.image(file);
+    if (bytes == null) {
+      missing++;
+      continue;
+    }
+    await store.restoreImage(file, bytes);
+  }
+  final note = Note(
+    id: newNoteId(),
+    title: shared.title,
+    blocks: shared.blocks,
+    created: shared.created,
+    // New on this phone, so it comes first in the list.
+    updated: now ?? DateTime.now(),
+    extra: {...shared.extra},
+  );
+  await store.save(note);
+  return RestoreResult(
+    added: 1,
+    missingPictures: missing,
+    unreadableNotes: backup.unreadableNotes,
+    sharedNote: note,
   );
 }

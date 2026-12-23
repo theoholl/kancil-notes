@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What FileProvider may hand to other apps: only the folder in Kancil's
+     cache where a note to share is written. -->
+<paths>
+    <cache-path name="share" path="share/"/>
+</paths>

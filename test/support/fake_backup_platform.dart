@@ -1,9 +1,9 @@
-import 'dart:typed_data';
-
+import 'package:flutter/foundation.dart';
 import 'package:kancil/backup/backup.dart';
 import 'package:kancil/backup/backup_platform.dart';
 import 'package:kancil/backup/zip.dart';
 import 'package:kancil/backup/zip_io.dart';
+import 'package:kancil/models/note.dart';
 import 'package:kancil/storage/note_store.dart';
 
 /// Saves and opens backups in memory, as if the person picked a place.
@@ -40,7 +40,56 @@ class FakeBackupPlatform implements BackupPlatform {
   @override
   Future<OpenedBackup?> open() async {
     opened++;
-    final bytes = toOpen;
+    return _read(toOpen, openName);
+  }
+
+  /// The last note shared, as the bytes of its file, and its file name.
+  Uint8List? shared;
+  String? sharedName;
+
+  /// Thrown by shareNote instead, to test failures.
+  Object? shareError;
+
+  @override
+  Future<void> shareNote(NoteStore store, Note note) async {
+    final error = shareError;
+    if (error != null) throw error;
+    final sink = MemoryZipSink();
+    await writeSharedNote(store, note, ZipWriter(sink));
+    shared = sink.bytes;
+    sharedName = sharedNoteFileName(note);
+  }
+
+  /// The file another app opened Kancil with, until it is taken.
+  Uint8List? _waiting;
+  String _waitingName = 'Note.kancil';
+
+  /// Opens Kancil with [bytes], as another app would, while Kancil runs.
+  void openWith(Uint8List bytes, {String name = 'Note.kancil'}) {
+    _waiting = bytes;
+    _waitingName = name;
+    _fileOpened.notify();
+  }
+
+  /// Like [openWith], but before Kancil starts.
+  void startWith(Uint8List bytes, {String name = 'Note.kancil'}) {
+    _waiting = bytes;
+    _waitingName = name;
+  }
+
+  @override
+  Future<OpenedBackup?> takeOpenedFile() async {
+    final bytes = _waiting;
+    _waiting = null;
+    return _read(bytes, _waitingName);
+  }
+
+  final _fileOpened = _Notifier();
+
+  @override
+  Listenable get fileOpened => _fileOpened;
+
+  Future<OpenedBackup?> _read(Uint8List? bytes, String openName) async {
     if (bytes == null) return null;
     try {
       final zip = await ZipReader.open(
@@ -58,4 +107,8 @@ class FakeBackupPlatform implements BackupPlatform {
       throw e.withFileName(openName);
     }
   }
+}
+
+class _Notifier extends ChangeNotifier {
+  void notify() => notifyListeners();
 }

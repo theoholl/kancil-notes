@@ -43,6 +43,7 @@ class NoteEditor extends ChangeNotifier {
 
   Timer? _timer;
   bool _dirty = false;
+  bool _touched = false;
   bool _everSaved;
   bool _deleted = false;
   bool _closed = false;
@@ -56,9 +57,11 @@ class NoteEditor extends ChangeNotifier {
   /// but never written, so this version cannot damage it.
   bool get canSave => !note.isFromNewerVersion;
 
-  /// Records a change and saves it soon.
-  void changed() {
+  /// Records a change and saves it soon. A change that isn't to what the
+  /// note says, such as pinning it, does not [touch] its edited time.
+  void changed({bool touch = true}) {
     _dirty = true;
+    _touched |= touch;
     _timer?.cancel();
     if (!_closed) _timer = Timer(saveDelay, () => unawaited(flush()));
   }
@@ -83,7 +86,8 @@ class NoteEditor extends ChangeNotifier {
       }
       if (!_dirty || !canSave) return;
       _dirty = false;
-      note.updated = DateTime.now();
+      if (_touched) note.updated = DateTime.now();
+      _touched = false;
       _everSaved = true;
       await store.save(note);
     } catch (error) {

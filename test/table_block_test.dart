@@ -152,7 +152,7 @@ void main() {
         ],
       );
       expect(note.isBlank, isFalse);
-      expect(note.preview, 'Item · Qty Milk');
+      expect(note.preview, 'Item · Qty | Milk');
     });
   });
 

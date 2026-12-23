@@ -399,7 +399,23 @@ class _NoteScreenState extends State<NoteScreen> {
   List<Widget> _appBarActions() {
     final active = _activeBlock;
     if (active == null) {
+      final pinned = _note.isPinnedToTop;
       return [
+        IconButton.filledTonal(
+          tooltip: pinned ? 'Unpin' : 'Pin to top',
+          // Tinted like the app's accent while pinned, so it reads as on.
+          style: pinned
+              ? IconButton.styleFrom(
+                  backgroundColor: Theme.of(context).colorScheme.primary,
+                  foregroundColor: Theme.of(context).colorScheme.onPrimary,
+                )
+              : _roundButtonStyle(),
+          isSelected: pinned,
+          icon: const Icon(Icons.push_pin_outlined),
+          selectedIcon: const Icon(Icons.push_pin),
+          onPressed: _togglePin,
+        ),
+        const SizedBox(width: 8),
         IconButton.filledTonal(
           tooltip: 'Delete note',
           style: _roundButtonStyle(),
@@ -459,6 +475,13 @@ class _NoteScreenState extends State<NoteScreen> {
 
   /// Closes the note and tells the list to delete it. The list removes
   /// the file only once its Undo bar has gone, so nothing is asked here.
+  /// Pins the note to the top of the notes list, or unpins it. Its edited
+  /// time stays as it was.
+  void _togglePin() {
+    setState(() => _note.pinned = _note.isPinnedToTop ? null : Note.topPin);
+    _editor.changed(touch: false);
+  }
+
   Future<void> _deleteNote() async {
     // Save the latest edits first, so that Undo brings them back too.
     await _editor.flush();

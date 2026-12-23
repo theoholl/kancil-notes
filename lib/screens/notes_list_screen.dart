@@ -3,6 +3,7 @@
 // Licensed under the GNU General Public License version 3. See LICENSE.
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
@@ -17,6 +18,7 @@ import '../mascot/kancil_mascot.dart';
 import '../mascot/fetch_note_overlay.dart';
 import '../mascot/sniffing_kancil.dart';
 import '../search/note_search.dart';
+import '../widgets/note_preview_text.dart';
 import '../widgets/quick_todo_card.dart';
 import 'backup_screen.dart';
 import 'note_screen.dart';
@@ -148,7 +150,7 @@ class _NotesListScreenState extends State<NotesListScreen>
       // its place in the list is still closing up.
       notes.removeWhere((n) => _isPending(n.id) && !_isInList(n.id));
       setState(() {
-        _notes = notes;
+        _notes = inListOrder(notes);
         _error = null;
       });
     } catch (e) {
@@ -158,7 +160,8 @@ class _NotesListScreenState extends State<NotesListScreen>
 
   Future<void> _open(Note note, {bool isNew = false}) async {
     if (note.isQuickTodo) return _showTodo();
-    final before = isNew ? null : encodeNote(note);
+    final before = isNew ? null : _contentOf(note);
+    final wasPinned = note.isPinnedToTop;
     final wasEmpty = _notes?.isEmpty ?? false;
     final closed = Completer<void>();
     final deleted = await Navigator.of(context).push<bool>(
@@ -192,7 +195,8 @@ class _NotesListScreenState extends State<NotesListScreen>
       _showLocally(
         note,
         deleted: deleted == true,
-        changed: before == null || encodeNote(note) != before,
+        changed: before == null || _contentOf(note) != before,
+        pinChanged: note.isPinnedToTop != wasPinned,
         isNew: isNew,
       );
     }
@@ -389,30 +393,86 @@ class _NotesListScreenState extends State<NotesListScreen>
     return rect.overlaps(Offset.zero & over.size) ? rect : null;
   }
 
+  /// What [note] says, without where it's pinned: pinning a note doesn't
+  /// change its edited time or move it to the top of its part of the list.
+  static String _contentOf(Note note) =>
+      jsonEncode(note.toJson()..remove('pinned'));
+
   /// Updates the list in memory after [note] was closed: a deleted note
-  /// goes away, a changed one moves to the top, and a new blank one is not
+  /// goes away, a changed one moves to the top of its part of the list, one
+  /// pinned or unpinned moves to its new part, and a new blank one is not
   /// kept.
   void _showLocally(
     Note note, {
     required bool deleted,
     required bool changed,
+    bool pinChanged = false,
     required bool isNew,
   }) {
     final notes = _notes;
-    if (notes == null || (!deleted && !changed)) return;
-    final from = notes.indexWhere((n) => n.id == note.id);
+    if (notes == null || (!deleted && !changed && !pinChanged)) return;
     setState(() {
+      final from = notes.indexWhere((n) => n.id == note.id);
       notes.removeWhere((n) => n.id == note.id);
       if (deleted || (isNew && note.isBlank)) return;
-      note.updated = DateTime.now();
-      notes.insert(0, note);
+      if (changed) note.updated = DateTime.now();
+      final to = listPlaceFor(note, notes);
+      notes.insert(to, note);
       // A note that moves up is shown in both places until the note screen
       // has closed, then slides up: see [_playMove].
-      if (from > 0 && !MediaQuery.disableAnimationsOf(context)) {
+      if (from > to && !MediaQuery.disableAnimationsOf(context)) {
         _move = _Move(note.id, from);
         _moving.value = 0;
       }
     });
+  }
+
+  /// Pins [note] to the top of the list, or unpins it, from its tile.
+  Future<void> _togglePin(Note note) async {
+    note.pinned = note.isPinnedToTop ? null : Note.topPin;
+    _showLocally(
+      note,
+      deleted: false,
+      changed: false,
+      pinChanged: true,
+      isNew: false,
+    );
+    unawaited(_playMove());
+    try {
+      await widget.store.save(note);
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Couldn’t save the note')));
+    }
+  }
+
+  /// Offers to pin or unpin [note], after a long press on its tile.
+  Future<void> _showNoteActions(Note note) async {
+    final pinned = note.isPinnedToTop;
+    final pin = await showModalBottomSheet<bool>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: Icon(
+                  pinned ? Icons.push_pin_outlined : Icons.push_pin,
+                ),
+                title: Text(pinned ? 'Unpin' : 'Pin to top'),
+                onTap: () => Navigator.of(context).pop(true),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (pin == true && mounted) await _togglePin(note);
   }
 
   /// Closes the moved note's old place as its new one at the top opens.
@@ -454,12 +514,26 @@ class _NotesListScreenState extends State<NotesListScreen>
     final move = _move;
     // While a note moves up, its old place stays as a copy that closes.
     final moveFrom = move == null ? -1 : move.from;
-    final rows = notes.length + (moveFrom >= 0 ? 1 : 0);
+    // The pinned notes come first under their own label, then the others
+    // under "Notes". Each row is a label or a note's index, with the moving
+    // note's old place as -1.
+    final rows = <Object>[];
+    bool? pinnedPart;
+    for (var i = 0; i < notes.length; i++) {
+      if (moveFrom >= 0 && i == moveFrom + 1) rows.add(-1);
+      final pinned = notes[i].isPinnedToTop;
+      if (pinned != pinnedPart) {
+        rows.add(pinned ? 'Pinned' : 'Notes');
+        pinnedPart = pinned;
+      }
+      rows.add(i);
+    }
+    if (moveFrom >= 0 && moveFrom + 1 >= notes.length) rows.add(-1);
     return ListView.builder(
       padding: const EdgeInsets.only(bottom: 96),
-      // The greeting with the to-do list comes first, then a label and one
-      // tile per note.
-      itemCount: rows + 2,
+      // The greeting with the to-do list comes first, then the labels and
+      // one tile per note.
+      itemCount: rows.length + 1,
       itemBuilder: (context, i) {
         if (i == 0) {
           return ListenableBuilder(
@@ -476,10 +550,10 @@ class _NotesListScreenState extends State<NotesListScreen>
             ),
           );
         }
-        if (i == 1) return const _SectionLabel('Notes');
-        var row = i - 2;
-        if (moveFrom >= 0 && row == moveFrom + 1) {
-          final note = notes.first;
+        final row = rows[i - 1];
+        if (row is String) return _SectionLabel(row, key: ValueKey(row));
+        if (row == -1) {
+          final note = notes.firstWhere((n) => n.id == move!.id);
           return SizeTransition(
             key: ValueKey('${note.id}-old'),
             sizeFactor: ReverseAnimation(_moving),
@@ -487,13 +561,13 @@ class _NotesListScreenState extends State<NotesListScreen>
             child: _NoteTile(note: note, onTap: () => _open(note)),
           );
         }
-        if (moveFrom >= 0 && row > moveFrom + 1) row--;
-        final note = notes[row];
+        final note = notes[row as int];
         final closing = _isInList(note.id);
         final Widget tile = _NoteTile(
           key: closing ? _gapTile : null,
           note: note,
           onTap: () => _open(note),
+          onLongPress: () => _showNoteActions(note),
         );
         if (move != null && move.id == note.id) {
           return SizeTransition(
@@ -968,7 +1042,7 @@ class _BlockTop extends StatelessWidget {
 
 /// A small heading over a part of the list, such as "Notes".
 class _SectionLabel extends StatelessWidget {
-  const _SectionLabel(this.text);
+  const _SectionLabel(this.text, {super.key});
 
   final String text;
 
@@ -1023,14 +1097,22 @@ String greetingFor(DateTime time) {
 }
 
 class _NoteTile extends StatelessWidget {
-  const _NoteTile({super.key, required this.note, required this.onTap});
+  const _NoteTile({
+    super.key,
+    required this.note,
+    required this.onTap,
+    this.onLongPress,
+  });
 
   final Note note;
   final VoidCallback onTap;
 
+  /// Offers to pin or unpin the note.
+  final VoidCallback? onLongPress;
+
   @override
   Widget build(BuildContext context) {
-    final preview = note.preview;
+    final preview = note.richPreview;
     return _TileFrame(
       child: ListTile(
         title: Text(
@@ -1038,14 +1120,13 @@ class _NoteTile extends StatelessWidget {
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
         ),
-        subtitle: preview.isEmpty
-            ? null
-            : Text(preview, maxLines: 2, overflow: TextOverflow.ellipsis),
+        subtitle: preview.isEmpty ? null : NotePreviewText(preview),
         trailing: Text(
           formatShortDate(note.updated),
           style: Theme.of(context).textTheme.bodySmall,
         ),
         onTap: onTap,
+        onLongPress: onLongPress,
       ),
     );
   }
@@ -1090,7 +1171,7 @@ class _SearchHitTile extends StatelessWidget {
     );
     final note = hit.note;
     final snippet = hit.snippet;
-    final preview = note.preview;
+    final preview = note.richPreview;
     return _TileFrame(
       child: ListTile(
         title: Text.rich(
@@ -1106,7 +1187,7 @@ class _SearchHitTile extends StatelessWidget {
               )
             : preview.isEmpty
             ? null
-            : Text(preview, maxLines: 2, overflow: TextOverflow.ellipsis),
+            : NotePreviewText(preview),
         trailing: Text(
           formatShortDate(note.updated),
           style: Theme.of(context).textTheme.bodySmall,

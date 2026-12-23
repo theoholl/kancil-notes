@@ -400,6 +400,33 @@ void main() {
     expect(find.text('Things for the weekend. Milk and bread'), findsOneWidget);
   });
 
+  testWidgets('a new note slides in live, with its cursor already there', (
+    tester,
+  ) async {
+    await tester.pumpWidget(KancilApp(store: MemoryNoteStore()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('New note'));
+    // A few frames into the page transition.
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    final route = ModalRoute.of(tester.element(find.byType(NoteScreen)))!;
+    expect(route.animation!.isAnimating, isTrue);
+    expect(
+      route.allowSnapshotting,
+      isFalse,
+      reason:
+          'a still picture of the page would hide the focus until the '
+          'page settles',
+    );
+    final field = find.descendant(
+      of: blockFields().first,
+      matching: find.byType(EditableText),
+    );
+    expect(tester.widget<EditableText>(field).focusNode.hasFocus, isTrue);
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('a text block holds several paragraphs', (tester) async {
     final store = MemoryNoteStore();
     await tester.pumpWidget(KancilApp(store: store));

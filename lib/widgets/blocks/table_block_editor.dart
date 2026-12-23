@@ -398,7 +398,11 @@ class _TableBlockEditorState extends State<TableBlockEditor> {
         _editing &&
         _focusedRow < _table.rowCount &&
         _focusedColumn < _table.columnCount;
-    if (editing) _scheduleMeasure();
+    // The heading line also needs the first row's height.
+    if (editing || _table.header) _scheduleMeasure();
+    final headingBottom = _table.header && _rowBoxes.isNotEmpty
+        ? _rowBoxes.first.bottom
+        : null;
     final rowBox = editing && _focusedRow < _rowBoxes.length
         ? _rowBoxes[_focusedRow]
         : null;
@@ -421,7 +425,8 @@ class _TableBlockEditorState extends State<TableBlockEditor> {
             key: ValueKey(_rowIds[r]),
             decoration: r == 0 && _table.header
                 ? BoxDecoration(
-                    color: colors.secondaryContainer.withValues(alpha: 0.5),
+                    // Deeper than the highlight, so the two never mix up.
+                    color: colors.secondaryContainer,
                     borderRadius: const BorderRadius.vertical(
                       top: Radius.circular(_FocusPainter.cornerRadius),
                     ),
@@ -468,9 +473,17 @@ class _TableBlockEditorState extends State<TableBlockEditor> {
                         row: rowBox,
                         outline: colors.primary,
                       ),
-                child: KeyedSubtree(
-                  key: const Key('table-grid'),
-                  child: table(widths),
+                child: CustomPaint(
+                  foregroundPainter: headingBottom == null
+                      ? null
+                      : _HeadingLinePainter(
+                          y: headingBottom,
+                          color: colors.primary.withValues(alpha: 0.4),
+                        ),
+                  child: KeyedSubtree(
+                    key: const Key('table-grid'),
+                    child: table(widths),
+                  ),
                 ),
               ),
             ),
@@ -1111,6 +1124,30 @@ class _DashedBorderPainter extends CustomPainter {
   @override
   bool shouldRepaint(_DashedBorderPainter old) =>
       old.color != color || old.radius != radius;
+}
+
+/// A warm line under the heading row, a little stronger than the grid's.
+class _HeadingLinePainter extends CustomPainter {
+  _HeadingLinePainter({required this.y, required this.color});
+
+  /// Where the heading row ends, in the grid.
+  final double y;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.drawLine(
+      Offset(0, y),
+      Offset(size.width, y),
+      Paint()
+        ..color = color
+        ..strokeWidth = 2,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_HeadingLinePainter old) =>
+      old.y != y || old.color != color;
 }
 
 /// Tints the focused row and column behind the grid, leaving the focused

@@ -168,6 +168,8 @@ class _NotesListScreenState extends State<NotesListScreen>
 
   Future<void> _open(Note note, {bool isNew = false}) async {
     if (note.isQuickTodo) return _showTodo();
+    // A deleted note waiting for its Undo bar to go doesn't open again.
+    if (_deletion?.id == note.id) return;
     final before = isNew ? null : encodeNote(note);
     final wasEmpty = _notes?.isEmpty ?? false;
     final closed = Completer<void>();
@@ -580,11 +582,17 @@ class _NotesListScreenState extends State<NotesListScreen>
           );
         }
         if (!closing) return KeyedSubtree(key: ValueKey(note.id), child: tile);
+        // While its place closes (or opens again for Undo), the tile can't
+        // be tapped: it may not be shown, and it is the deleted note.
         return SizeTransition(
           key: ValueKey(note.id),
           sizeFactor: _gap,
           alignment: Alignment.topCenter,
-          child: Opacity(opacity: _deletion!.paperOut ? 0 : 1, child: tile),
+          child: IgnorePointer(
+            child: ExcludeSemantics(
+              child: Opacity(opacity: _deletion!.paperOut ? 0 : 1, child: tile),
+            ),
+          ),
         );
       },
     );
@@ -627,7 +635,11 @@ class _NotesListScreenState extends State<NotesListScreen>
   }
 
   void _startSearch() {
-    setState(() => _searching = true);
+    // The welcome is cut short: the list is there when the search closes.
+    setState(() {
+      _searching = true;
+      _wakingUp = false;
+    });
     _searchFocus.requestFocus();
   }
 

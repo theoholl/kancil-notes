@@ -90,38 +90,42 @@ class _WakeUpTransitionState extends State<WakeUpTransition>
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: _controller,
-      builder: (context, _) {
-        final time = _controller.value * _Jump.length;
-        final listIn = _span(time, 0.9, 1.5, Curves.easeOut);
-        return Stack(
-          children: [
-            Positioned.fill(
-              child: Opacity(
-                opacity: 1 - _span(time, 0, 0.3, Curves.easeIn),
-                // Until the jump is measured, the resting Kancil stays as it was.
-                child: widget.emptyState(hideMascot: _jump != null),
-              ),
-            ),
-            Positioned.fill(
-              child: Opacity(
-                opacity: listIn,
-                child: Transform.translate(
-                  offset: Offset(0, WakeUpTransition._rise * (1 - listIn)),
-                  child: widget.list(hideMascot: true),
-                ),
-              ),
-            ),
-            if (_jump != null)
+    // Nothing can be tapped until it's over: the list fades in over the
+    // empty screen, so a tap would land on what can't be seen yet.
+    return IgnorePointer(
+      child: AnimatedBuilder(
+        animation: _controller,
+        builder: (context, _) {
+          final time = _controller.value * _Jump.length;
+          final listIn = _span(time, 0.9, 1.5, Curves.easeOut);
+          return Stack(
+            children: [
               Positioned.fill(
-                child: IgnorePointer(
-                  child: CustomPaint(painter: _JumpPainter(_jump!, time)),
+                child: Opacity(
+                  opacity: 1 - _span(time, 0, 0.3, Curves.easeIn),
+                  // Until the jump is measured, the resting Kancil stays as it was.
+                  child: widget.emptyState(hideMascot: _jump != null),
                 ),
               ),
-          ],
-        );
-      },
+              Positioned.fill(
+                child: Opacity(
+                  opacity: listIn,
+                  child: Transform.translate(
+                    offset: Offset(0, WakeUpTransition._rise * (1 - listIn)),
+                    child: widget.list(hideMascot: true),
+                  ),
+                ),
+              ),
+              if (_jump != null)
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: CustomPaint(painter: _JumpPainter(_jump!, time)),
+                  ),
+                ),
+            ],
+          );
+        },
+      ),
     );
   }
 }

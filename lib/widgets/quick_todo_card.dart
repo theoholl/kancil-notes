@@ -124,6 +124,24 @@ class _QuickTodoCardState extends State<QuickTodoCard> {
     }
   }
 
+  /// Whether [item] is listed with the open tasks: it isn't ticked, or was
+  /// ticked a moment ago, and has text or is being typed in.
+  bool _isShown(ChecklistItem item) {
+    if (item.checked && !_lingering.containsKey(item)) return false;
+    return item.text.trim().isNotEmpty ||
+        (identical(item, _editing) && !item.checked);
+  }
+
+  /// Lets go of the fields of tasks that are no longer on the list, such
+  /// as after a restore loaded a new one. A deleted task that comes back
+  /// with Undo simply gets new ones.
+  void _forgetGone() {
+    final items = widget.todo.items.toSet();
+    for (final item in {..._controllers.keys, ..._focusNodes.keys}) {
+      if (!items.contains(item)) _forget(item);
+    }
+  }
+
   void _focus(FocusNode node, TextEditingController controller, int offset) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -162,9 +180,7 @@ class _QuickTodoCardState extends State<QuickTodoCard> {
     ChecklistItem? above;
     for (var i = index - 1; i >= 0; i--) {
       final candidate = items[i];
-      if (_controllers.containsKey(candidate) &&
-          candidate.text.trim().isNotEmpty &&
-          (!candidate.checked || _lingering.containsKey(candidate))) {
+      if (!identical(candidate, item) && _isShown(candidate)) {
         above = candidate;
         break;
       }
@@ -268,17 +284,12 @@ class _QuickTodoCardState extends State<QuickTodoCard> {
   Widget _card(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    _forgetGone();
     final todo = widget.todo;
     final folded = todo.folded;
     final tasks = todo.tasks;
     final open = tasks.where((i) => !i.checked).length;
-    final shown = [
-      for (final i in todo.items)
-        if (identical(i, _editing) && !i.checked ||
-            i.text.trim().isNotEmpty &&
-                (!i.checked || _lingering.containsKey(i)))
-          i,
-    ];
+    final shown = todo.items.where(_isShown).toList();
     final doneTasks = [
       for (final i in tasks)
         if (i.checked && !_lingering.containsKey(i)) i,

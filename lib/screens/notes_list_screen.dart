@@ -587,10 +587,12 @@ class _NotesListScreenState extends State<NotesListScreen>
         builder: (_) => BackupScreen(store: widget.store, platform: platform),
       ),
     );
-    if (result == null || !mounted) return;
+    if (!mounted) return;
+    // A restore that failed halfway closes without a result, but keeps
+    // the notes restored so far: show them too.
     final animate = !MediaQuery.disableAnimationsOf(context);
     await _reload(withTodo: true);
-    if (!mounted) return;
+    if (result == null || !mounted) return;
     // Notes coming back to an empty list get the same welcome as a first
     // note.
     if (wasEmpty && animate && (_notes?.isNotEmpty ?? false)) {

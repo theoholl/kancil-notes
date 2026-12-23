@@ -187,6 +187,10 @@ void main() {
       c.selection = const TextSelection(baseOffset: 0, extentOffset: 4);
       c.toggleBullets();
       expect(c.text, '• a\n\n• b');
+      // And back, though the empty line between has no bullet.
+      c.selection = const TextSelection(baseOffset: 0, extentOffset: 8);
+      c.toggleBullets();
+      expect(c.text, 'a\n\nb');
     });
 
     test('the bullet button on an empty line starts a bullet there', () {

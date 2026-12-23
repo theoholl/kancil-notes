@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kancil/main.dart';
+import 'package:kancil/mascot/fetch_note_overlay.dart';
 import 'package:kancil/mascot/wake_up_transition.dart';
 import 'package:kancil/models/block.dart';
 import 'package:kancil/models/note.dart';
@@ -65,6 +66,33 @@ void main() {
     await tester.pumpAndSettle();
     expect(store.files.containsKey('old'), isTrue);
     expect(find.text('Older'), findsOneWidget);
+  });
+
+  testWidgets('Kancil keeps out of the search, and is gone when it closes', (
+    tester,
+  ) async {
+    await tester.pumpWidget(KancilApp(store: store));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Older'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Delete note'));
+    for (var i = 0; i < 60; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      if (find.text('Note deleted').evaluate().isNotEmpty) break;
+    }
+    await frames(tester, 20);
+    final overlay = find.byType(FetchNoteOverlay, skipOffstage: false);
+    expect(tester.state<FetchNoteOverlayState>(overlay).isBusy, isTrue);
+    await tester.tap(find.byTooltip('Search notes'));
+    await tester.pump();
+    // Hidden, but still on its way.
+    expect(find.byType(FetchNoteOverlay), findsNothing);
+    await frames(tester, 200);
+    expect(tester.state<FetchNoteOverlayState>(overlay).isBusy, isFalse);
+    await tester.tap(find.byTooltip('Close search'));
+    await tester.pumpAndSettle();
+    expect(find.byType(FetchNoteOverlay), findsOneWidget);
+    expect(find.text('Older'), findsNothing);
   });
 
   group('during the welcome for the first note', () {

@@ -462,6 +462,28 @@ void main() {
       expect(find.byType(ImageViewer), findsNothing);
     });
 
+    testWidgets('with reduced motion the viewer opens and closes at once', (
+      tester,
+    ) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      note.blocks.add(await blockWithPictures(store, 1));
+      await openNote(tester);
+      await tester.tap(find.byKey(const Key('image-block-picture-0')));
+      await tester.pump();
+      await tester.pump();
+      // No fade and no flying picture: it's all there, and done.
+      expect(find.byType(ImageViewer), findsOneWidget);
+      expect(tester.hasRunningAnimations, isFalse);
+      await tester.tap(find.byKey(const Key('close-image-viewer')));
+      await tester.pump();
+      await tester.pump();
+      expect(find.byType(ImageViewer), findsNothing);
+    });
+
     testWidgets('the +N thumbnail opens the viewer there; swipe through all', (
       tester,
     ) async {

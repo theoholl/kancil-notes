@@ -889,12 +889,19 @@ class _NotesListScreenState extends State<NotesListScreen>
                 ? _searchBody(notes)
                 : SafeArea(bottom: false, child: _body(notes)),
           ),
+          // Kancil keeps out of the search: hidden there, but still on its
+          // way, so it is gone or back home when the search closes.
           Positioned.fill(
-            child: FetchNoteOverlay(
-              key: _fetch,
-              onIdle: () {
-                if (mounted) setState(() => _kancilOut = false);
-              },
+            child: Visibility(
+              visible: !_searching,
+              maintainState: true,
+              maintainAnimation: true,
+              child: FetchNoteOverlay(
+                key: _fetch,
+                onIdle: () {
+                  if (mounted) setState(() => _kancilOut = false);
+                },
+              ),
             ),
           ),
         ],

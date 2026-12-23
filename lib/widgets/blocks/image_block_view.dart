@@ -6,11 +6,13 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart' show Drag;
-import 'package:flutter/services.dart' show HapticFeedback, LogicalKeyboardKey;
+import 'package:flutter/services.dart'
+    show HapticFeedback, LogicalKeyboardKey, SystemUiOverlayStyle;
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../models/block.dart';
+import '../system_bars.dart';
 import '../undo_bar.dart';
 
 /// Reads the bytes of a picture by its file name in the note store.
@@ -773,7 +775,7 @@ class _ImageViewerState extends State<ImageViewer> {
     bool showArrows,
     String Function(int) pictureLabel,
   ) {
-    return Scaffold(
+    final viewer = Scaffold(
       backgroundColor: Colors.black,
       // Fills the screen even when nothing but the top bar sets its size.
       body: SizedBox.expand(
@@ -913,6 +915,11 @@ class _ImageViewerState extends State<ImageViewer> {
           ],
         ),
       ),
+    );
+    // Light icons on the black, whatever the screen underneath asks for.
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: systemBarsStyle(Brightness.dark),
+      child: viewer,
     );
   }
 }

@@ -8,6 +8,7 @@ import 'backup/backup_platform.dart';
 import 'screens/notes_list_screen.dart';
 import 'storage/default_store.dart';
 import 'storage/note_store.dart';
+import 'widgets/system_bars.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -31,14 +32,16 @@ class KancilApp extends StatelessWidget {
     return MaterialApp(
       title: 'Kancil',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(colorScheme: ColorScheme.fromSeed(seedColor: _seed)),
-      darkTheme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: _seed,
-          brightness: Brightness.dark,
-        ),
-      ),
+      theme: _theme(Brightness.light),
+      darkTheme: _theme(Brightness.dark),
       home: NotesListScreen(store: store, backup: backup),
     );
   }
+
+  static ThemeData _theme(Brightness brightness) => ThemeData(
+    colorScheme: ColorScheme.fromSeed(seedColor: _seed, brightness: brightness),
+    // The title bars are see-through, so the status bar's icons can't
+    // follow their colour: they follow the paper's instead.
+    appBarTheme: AppBarTheme(systemOverlayStyle: systemBarsStyle(brightness)),
+  );
 }

@@ -76,7 +76,9 @@ class _BackupScreenState extends State<BackupScreen> {
       final last = LastBackup(at: now, place: saved.place);
       setState(() => _last = last);
       _say('Backup saved');
-      await last.write();
+      // The file is saved either way; only the "Last backup" line would
+      // be out of date next time.
+      unawaited(last.write().catchError((_) {}));
     } catch (_) {
       if (mounted) _say('Couldn’t save the backup');
     } finally {

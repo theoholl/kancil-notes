@@ -8,6 +8,7 @@ JSON file on your device.
 
 <p>
   <img src="docs/screenshots/notes-list.png" width="200" alt="The list of notes">
+  <img src="docs/screenshots/pinned.png" width="200" alt="A pinned Wifi password note above the other notes, whose previews show checklist boxes, table rows and bullets">
   <img src="docs/screenshots/note.png" width="200" alt="A note with text blocks and a checklist">
   <img src="docs/screenshots/editing-block.png" width="200" alt="Editing a block, with its actions in the title bar">
   <img src="docs/screenshots/add-block.png" width="200" alt="Choosing a block type to add">
@@ -29,6 +30,14 @@ JSON file on your device.
   is no title bar: the app's name and the search button sit at the top of
   the greeting. Each
   note is a rounded tile, and a note you change slides up to the top
+- Previews that show what kind of note it is: a checklist shows its open
+  tasks with empty boxes and how many are done ("1 of 3 done"), a table
+  shows its rows apart with the header row in bold, and bullet lists keep
+  their bullets. Each checklist or table starts a line of its own
+- Pinned notes: long-press a note in the list and choose Pin to top to
+  keep it at the top under "Pinned". Pinning doesn't change
+  the note's edited date. It is saved as `"pinned": "top"` in the note's
+  file
 - Opening a note shows its title and blocks
 - Text blocks, edited with Flutter's standard text field; a block can
   hold several paragraphs

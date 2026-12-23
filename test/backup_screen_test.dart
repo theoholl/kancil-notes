@@ -234,6 +234,31 @@ void main() {
       expect(platform.closed, 1, reason: 'the file is let go');
     });
 
+    testWidgets('notes restored before a failure show on the home screen', (
+      tester,
+    ) async {
+      final platform = FakeBackupPlatform()
+        ..toOpen = await backupBytes(await fullPhone());
+      final store = _FailingStore(savesBeforeFailing: 1);
+      await tester.pumpWidget(KancilApp(store: store, backup: platform));
+      await tester.pumpAndSettle();
+      await openBackupScreen(tester);
+
+      await tester.tap(find.text('Open a backup file'));
+      await tester.pumpAndSettle();
+      await tester.tap(restoreButton);
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('The notes restored so far are kept'),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pumpAndSettle();
+      expect(find.byType(BackupScreen), findsNothing);
+      expect(find.text('Trip to Yogyakarta'), findsOneWidget);
+    });
+
     testWidgets('the To do tasks join the list on the phone', (tester) async {
       final platform = FakeBackupPlatform()
         ..toOpen = await backupBytes(await fullPhone());
@@ -487,4 +512,17 @@ void main() {
     await opened.close();
     expect(closed, 1);
   });
+}
+
+/// Saves [savesBeforeFailing] notes, then fails every save after.
+class _FailingStore extends MemoryNoteStore {
+  _FailingStore({required this.savesBeforeFailing});
+
+  int savesBeforeFailing;
+
+  @override
+  Future<void> save(Note note) async {
+    if (savesBeforeFailing-- <= 0) throw StateError('Disk full');
+    await super.save(note);
+  }
 }

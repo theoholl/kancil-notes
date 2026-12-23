@@ -182,6 +182,12 @@ class _NotesListScreenState extends State<NotesListScreen>
     final closed = Completer<void>();
     final deleted = await Navigator.of(context).push<bool>(
       MaterialPageRoute<bool>(
+        // On Android the page slides in as a still picture of its first
+        // frame. A new note puts the cursor in its first block, and that
+        // block's tint, its title bar actions and the formatting bar only
+        // show a frame or two later, so they would pop in once the page
+        // settles. Drawn live, they fade in with the page instead.
+        allowSnapshotting: !isNew,
         builder: (_) => NoteScreen(
           store: widget.store,
           note: note,

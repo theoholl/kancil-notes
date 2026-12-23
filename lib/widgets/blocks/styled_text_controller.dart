@@ -277,7 +277,16 @@ class StyledTextController extends TextEditingController {
     final sel = selection.isValid
         ? selection
         : TextSelection.collapsed(offset: text.length);
-    final starts = lineStartsBetween(text, sel.start, sel.end);
+    final all = lineStartsBetween(text, sel.start, sel.end);
+    // Empty lines between the selected ones never get a bullet, so they
+    // don't count when deciding whether to add or remove.
+    final starts = all.length == 1
+        ? all
+        : [
+            for (final s in all)
+              if (lineEndAt(text, s) != s) s,
+          ];
+    if (starts.isEmpty) return;
     final remove = starts.every((s) => isBulletAt(text, s));
     var newText = text;
     var base = sel.baseOffset, extent = sel.extentOffset;
@@ -290,8 +299,6 @@ class StyledTextController extends TextEditingController {
         extent = _afterRemoving(extent, start);
       } else {
         if (isBulletAt(newText, start)) continue;
-        final empty = lineEndAt(newText, start) == start;
-        if (empty && starts.length > 1) continue;
         newText = newText.replaceRange(start, start, bulletMarker);
         _styles.replace(start, start, bulletMarkerLength, const {});
         if (base >= start) base += bulletMarkerLength;
@@ -321,7 +328,12 @@ class StyledTextController extends TextEditingController {
     for (final start in bulletLineStarts(text)) {
       if (_styles.stylesAt(start).isNotEmpty ||
           _styles.stylesAt(start + 1).isNotEmpty) {
-        _styles.replace(start, start + bulletMarkerLength, 2, const {});
+        _styles.replace(
+          start,
+          start + bulletMarkerLength,
+          bulletMarkerLength,
+          const {},
+        );
       }
     }
   }

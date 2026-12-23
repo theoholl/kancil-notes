@@ -17,10 +17,12 @@ import '../undo_bar.dart';
 /// cell it adds a row. While a cell has focus, its row and column are
 /// tinted and each gets a small tab on the table's edge; a tab opens a
 /// menu to add, move or delete that row or column. Dashed buttons below
-/// the table add a row or a column at the end. Columns are as wide as their longest text, between
-/// [minColumnWidth] and [maxColumnWidth]; longer text wraps. A table
-/// narrower than the note is widened to fill it. A table wider
-/// than the note scrolls sideways, with a fade at the edge that has more.
+/// the table add a row or a column at the end.
+///
+/// Columns are as wide as their longest text, between [minColumnWidth] and
+/// [maxColumnWidth]; longer text wraps. A table narrower than the note is
+/// widened to fill it. A table wider than the note scrolls sideways, with
+/// a fade at the edge that has more.
 class TableBlockEditor extends StatefulWidget {
   const TableBlockEditor({
     super.key,
@@ -79,13 +81,6 @@ class _TableBlockEditorState extends State<TableBlockEditor> {
   final MenuController _rowMenu = MenuController();
   final MenuController _columnMenu = MenuController();
 
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    // The theme or the text size may have changed.
-    _widths = null;
-  }
-
   /// Each column's width, measured once and kept until its text, the
   /// table's shape or the text style changes. Null when all are stale.
   List<double>? _widths;
@@ -97,6 +92,13 @@ class _TableBlockEditorState extends State<TableBlockEditor> {
   void initState() {
     super.initState();
     if (widget.autofocus) _focusCell(0, 0);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // The theme or the text size may have changed.
+    _widths = null;
   }
 
   @override
@@ -593,8 +595,7 @@ class _TableBlockEditorState extends State<TableBlockEditor> {
       (c) => c.trim().isNotEmpty,
       orElse: () => '',
     );
-    final number = _table.header ? row : row + 1;
-    return first.isEmpty ? 'Row $number' : 'Row “${first.trim()}”';
+    return first.isEmpty ? 'Row ${_rowNumber(row)}' : 'Row “${first.trim()}”';
   }
 
   /// What a menu calls the focused column: its heading, or its number.
@@ -775,11 +776,14 @@ class _TableBlockEditorState extends State<TableBlockEditor> {
     final header = _table.header;
     if (header && row == 0) return 'Column ${column + 1} header';
     final name = header ? _table.rows[0][column].trim() : '';
-    final number = header ? row : row + 1;
+    final number = _rowNumber(row);
     return name.isEmpty
         ? 'Row $number, column ${column + 1}'
         : '$name, row $number';
   }
+
+  /// The number people know [row] by: the heading row isn't counted.
+  int _rowNumber(int row) => _table.header ? row : row + 1;
 
   Widget _cellField(
     int row,
@@ -992,22 +996,14 @@ class _MovePair extends StatelessWidget {
       return Expanded(
         child: Tooltip(
           message: label,
-          child: iconFirst
-              ? FilledButton.icon(
-                  key: key,
-                  style: style,
-                  onPressed: onPressed == null ? null : press,
-                  icon: Icon(icon, size: 18),
-                  label: const Text('Move'),
-                )
-              : FilledButton.icon(
-                  key: key,
-                  style: style,
-                  onPressed: onPressed == null ? null : press,
-                  iconAlignment: IconAlignment.end,
-                  icon: Icon(icon, size: 18),
-                  label: const Text('Move'),
-                ),
+          child: FilledButton.icon(
+            key: key,
+            style: style,
+            onPressed: onPressed == null ? null : press,
+            iconAlignment: iconFirst ? IconAlignment.start : IconAlignment.end,
+            icon: Icon(icon, size: 18),
+            label: const Text('Move'),
+          ),
         ),
       );
     }

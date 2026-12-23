@@ -34,8 +34,8 @@ JSON file on your device.
   tasks with empty boxes and how many are done ("1 of 3 done"), a table
   shows its rows apart with the header row in bold, and bullet lists keep
   their bullets. Each checklist or table starts a line of its own
-- Pinned notes: long-press a note in the list, or tap the pin button on
-  the note, to keep it at the top under "Pinned". Pinning doesn't change
+- Pinned notes: long-press a note in the list and choose Pin to top to
+  keep it at the top under "Pinned". Pinning doesn't change
   the note's edited date. It is saved as `"pinned": "top"` in the note's
   file
 - Opening a note shows its title and blocks

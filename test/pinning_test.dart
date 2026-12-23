@@ -92,32 +92,6 @@ void main() {
     expect((await store.load('wifi'))!.pinned, isNull);
   });
 
-  testWidgets('the pin button on a note pins it', (tester) async {
-    final store = storeWithNotes();
-    await tester.pumpWidget(KancilApp(store: store));
-    await tester.pumpAndSettle();
-    final updated = (await store.load('soup'))!.updated;
-
-    await tester.tap(find.text('Soto recipe'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Pin to top'));
-    await tester.pumpAndSettle();
-    expect(find.byTooltip('Unpin'), findsOneWidget);
-    await tester.pageBack();
-    await tester.pumpAndSettle();
-
-    expect(listed(tester), [
-      'Pinned',
-      'Soto recipe',
-      'Notes',
-      'Trip to Bromo',
-      'Wifi password',
-    ]);
-    final saved = (await store.load('soup'))!;
-    expect(saved.isPinnedToTop, isTrue);
-    expect(saved.updated, updated);
-  });
-
   testWidgets('an edited note moves up, but stays below the pinned ones', (
     tester,
   ) async {

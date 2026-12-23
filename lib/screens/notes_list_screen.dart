@@ -3,7 +3,6 @@
 // Licensed under the GNU General Public License version 3. See LICENSE.
 
 import 'dart:async';
-import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
@@ -160,8 +159,7 @@ class _NotesListScreenState extends State<NotesListScreen>
 
   Future<void> _open(Note note, {bool isNew = false}) async {
     if (note.isQuickTodo) return _showTodo();
-    final before = isNew ? null : _contentOf(note);
-    final wasPinned = note.isPinnedToTop;
+    final before = isNew ? null : encodeNote(note);
     final wasEmpty = _notes?.isEmpty ?? false;
     final closed = Completer<void>();
     final deleted = await Navigator.of(context).push<bool>(
@@ -195,8 +193,7 @@ class _NotesListScreenState extends State<NotesListScreen>
       _showLocally(
         note,
         deleted: deleted == true,
-        changed: before == null || _contentOf(note) != before,
-        pinChanged: note.isPinnedToTop != wasPinned,
+        changed: before == null || encodeNote(note) != before,
         isNew: isNew,
       );
     }
@@ -392,11 +389,6 @@ class _NotesListScreenState extends State<NotesListScreen>
     // Not if it's scrolled out of sight.
     return rect.overlaps(Offset.zero & over.size) ? rect : null;
   }
-
-  /// What [note] says, without where it's pinned: pinning a note doesn't
-  /// change its edited time or move it to the top of its part of the list.
-  static String _contentOf(Note note) =>
-      jsonEncode(note.toJson()..remove('pinned'));
 
   /// Updates the list in memory after [note] was closed: a deleted note
   /// goes away, a changed one moves to the top of its part of the list, one

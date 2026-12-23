@@ -455,10 +455,11 @@ class _NotesListScreenState extends State<NotesListScreen>
     }
   }
 
-  /// Offers to pin or unpin [note], after a long press on its tile.
+  /// Offers to pin or unpin [note], or to delete it, after a long press on
+  /// its tile.
   Future<void> _showNoteActions(Note note) async {
     final pinned = note.isPinnedToTop;
-    final pin = await showModalBottomSheet<bool>(
+    final action = await showModalBottomSheet<_NoteAction>(
       context: context,
       showDragHandle: true,
       builder: (context) => SafeArea(
@@ -472,14 +473,39 @@ class _NotesListScreenState extends State<NotesListScreen>
                   pinned ? Icons.push_pin_outlined : Icons.push_pin,
                 ),
                 title: Text(pinned ? 'Unpin' : 'Pin to top'),
-                onTap: () => Navigator.of(context).pop(true),
+                onTap: () => Navigator.of(context).pop(_NoteAction.pin),
+              ),
+              ListTile(
+                leading: const Icon(Icons.delete_outline),
+                title: const Text('Delete'),
+                onTap: () => Navigator.of(context).pop(_NoteAction.delete),
               ),
             ],
           ),
         ),
       ),
     );
-    if (pin == true && mounted) await _togglePin(note);
+    if (!mounted) return;
+    switch (action) {
+      case _NoteAction.pin:
+        await _togglePin(note);
+      case _NoteAction.delete:
+        await _deleteFromList(note);
+      case null:
+        break;
+    }
+  }
+
+  /// Deletes [note] from its tile, just as from the note screen: Kancil
+  /// carries it away, and the Undo bar brings it back.
+  Future<void> _deleteFromList(Note note) async {
+    // A note can't be deleted while its own deletion is still undoable.
+    if (_deletion?.id == note.id) return;
+    _markDeleted(note);
+    // Its tile takes its closing key on the next frame, where Kancil finds
+    // it.
+    await WidgetsBinding.instance.endOfFrame;
+    if (mounted) await _carryAway(note);
   }
 
   /// Closes the moved note's old place as its new one at the top opens.
@@ -950,6 +976,9 @@ class _NotesListScreenState extends State<NotesListScreen>
     );
   }
 }
+
+/// What a long press on a note's tile can do.
+enum _NoteAction { pin, delete }
 
 /// A deleted note that is not gone for good yet: its Undo bar shows, or
 /// its tile is still in the list while its place closes up (or opens again

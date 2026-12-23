@@ -47,7 +47,7 @@ void main() {
         blocks: [TextBlock(text: '• clean up\n• get feedback')],
       );
       expect(note.displayTitle, 'clean up');
-      expect(note.preview, 'get feedback');
+      expect(note.preview, '• get feedback');
     });
   });
 

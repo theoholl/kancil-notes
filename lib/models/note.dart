@@ -3,6 +3,7 @@
 // Licensed under the GNU General Public License version 3. See LICENSE.
 
 import 'block.dart';
+import 'note_preview.dart';
 
 /// A note: a title and an ordered list of blocks, saved as one JSON file.
 class Note {
@@ -46,13 +47,20 @@ class Note {
   final DateTime created;
   DateTime updated;
 
-  /// Where the note is pinned, or null for an ordinary note. Only
-  /// [todoPin] is used: the quick to-do list on the home screen. Older
-  /// versions of Kancil keep the field and show the note as any other.
-  final String? pinned;
+  /// Where the note is pinned, or null for an ordinary note: [todoPin]
+  /// for the quick to-do list on the home screen, [topPin] for a note
+  /// pinned to the top of the notes list. Older versions of Kancil keep
+  /// the field and show the note as any other.
+  String? pinned;
+
+  /// The [pinned] value of a note pinned to the top of the notes list.
+  static const topPin = 'top';
 
   /// Whether this is the quick to-do list on the home screen.
   bool get isQuickTodo => pinned == todoPin;
+
+  /// Whether the note is pinned to the top of the notes list.
+  bool get isPinnedToTop => pinned == topPin;
 
   /// The format version the note's file was written with.
   final int fileVersion;
@@ -80,13 +88,40 @@ class Note {
     return 'Untitled';
   }
 
-  /// A short preview of the text, for the notes list.
-  String get preview {
-    var lines = _lines.map((l) => l.trim()).where((l) => l.isNotEmpty);
-    // Without a title, the first line is already shown as the title.
-    if (title.trim().isEmpty) lines = lines.skip(1);
-    return lines.join(' ').replaceAll(RegExp(r'\s+'), ' ');
+  /// What the notes list shows under the title: one line per block with
+  /// text. Without a title, the line shown as the title is left out.
+  List<PreviewLine> get richPreview {
+    var skipBlock = -1, skipLine = -1;
+    if (title.trim().isEmpty) {
+      outer:
+      for (var b = 0; b < blocks.length; b++) {
+        var l = 0;
+        for (final line in blocks[b].previewLines) {
+          if (line.trim().isNotEmpty) {
+            (skipBlock, skipLine) = (b, l);
+            break outer;
+          }
+          l++;
+        }
+      }
+    }
+    final lines = <PreviewLine>[];
+    for (var b = 0; b < blocks.length; b++) {
+      final line = previewOf(blocks[b], skip: b == skipBlock ? skipLine : -1);
+      if (line == null) continue;
+      // Text blocks one after another run on, like paragraphs; checklists
+      // and tables start a line of their own.
+      if (lines.lastOrNull case final last? when last.isProse && line.isProse) {
+        lines.last = last.followedBy(line);
+      } else {
+        lines.add(line);
+      }
+    }
+    return lines;
   }
+
+  /// [richPreview] as text, one line per block.
+  String get preview => richPreview.map((l) => l.plain).join('\n');
 
   /// Inserts [block] at [index] (the end by default) and returns it.
   T insertBlock<T extends Block>(T block, [int? index]) {

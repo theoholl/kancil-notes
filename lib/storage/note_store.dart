@@ -82,3 +82,20 @@ Note? decodeNote(String id, String source) {
 
 List<Note> sortByUpdated(Iterable<Note> notes) =>
     notes.toList()..sort((a, b) => b.updated.compareTo(a.updated));
+
+/// Whether [a] comes before [b] in the notes list: pinned notes first,
+/// then the most recently changed.
+int compareInList(Note a, Note b) {
+  if (a.isPinnedToTop != b.isPinnedToTop) return a.isPinnedToTop ? -1 : 1;
+  return b.updated.compareTo(a.updated);
+}
+
+/// [notes] in the order of the notes list. See [compareInList].
+List<Note> inListOrder(Iterable<Note> notes) =>
+    notes.toList()..sort(compareInList);
+
+/// Where [note] goes in [notes], which are in list order.
+int listPlaceFor(Note note, List<Note> notes) {
+  final i = notes.indexWhere((n) => compareInList(note, n) <= 0);
+  return i < 0 ? notes.length : i;
+}

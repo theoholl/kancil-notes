@@ -51,8 +51,8 @@ JSON file on your device.
 - Checklist blocks: Enter adds an item (splitting the text at the cursor),
   Backspace on an empty item removes it, empty items go when you leave the
   checklist, ticked items are struck through, pressing and holding a
-  checkbox drags its item to a new place, and swiping an item aside
-  deletes it (with undo)
+  checkbox drags its item to a new place, and while you edit the
+  checklist, swiping an item aside deletes it (with undo)
 - Image blocks: take a photo, or choose one or several pictures from the
   gallery. One picture shows at the full width of the note (tall pictures
   are capped in height). Two share the width as square halves; three or

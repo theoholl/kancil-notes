@@ -92,6 +92,66 @@ void main() {
     expect((await store.load('wifi'))!.pinned, isNull);
   });
 
+  testWidgets('a long press deletes a note, with an Undo bar', (tester) async {
+    final store = storeWithNotes();
+    await tester.pumpWidget(KancilApp(store: store));
+    await tester.pumpAndSettle();
+
+    await tester.longPress(find.text('Soto recipe'));
+    await tester.pumpAndSettle();
+    expect(find.text('Pin to top'), findsOneWidget);
+    await tester.tap(find.text('Delete'));
+    await tester.pumpAndSettle();
+    expect(listed(tester), ['Notes', 'Trip to Bromo', 'Wifi password']);
+    expect(find.text('Note deleted'), findsOneWidget);
+    // The file stays until the bar has gone.
+    expect(store.files.containsKey('soup'), isTrue);
+
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+    expect(listed(tester), [
+      'Notes',
+      'Trip to Bromo',
+      'Soto recipe',
+      'Wifi password',
+    ]);
+
+    await tester.longPress(find.text('Soto recipe'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete'));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pumpAndSettle();
+    expect(find.text('Note deleted'), findsNothing);
+    expect(store.files.containsKey('soup'), isFalse);
+    expect(listed(tester), ['Notes', 'Trip to Bromo', 'Wifi password']);
+  });
+
+  testWidgets('a pinned note can be deleted from its long press too', (
+    tester,
+  ) async {
+    final store = storeWithNotes();
+    final wifi = (await store.load('wifi'))!..pinned = Note.topPin;
+    await store.save(wifi);
+    await tester.pumpWidget(KancilApp(store: store));
+    await tester.pumpAndSettle();
+
+    await tester.longPress(find.text('Wifi password'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete'));
+    await tester.pumpAndSettle();
+    expect(listed(tester), ['Notes', 'Trip to Bromo', 'Soto recipe']);
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+    expect(listed(tester), [
+      'Pinned',
+      'Wifi password',
+      'Notes',
+      'Trip to Bromo',
+      'Soto recipe',
+    ]);
+  });
+
   testWidgets('an edited note moves up, but stays below the pinned ones', (
     tester,
   ) async {

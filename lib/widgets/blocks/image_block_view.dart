@@ -293,9 +293,16 @@ class _ImageBlockViewState extends State<ImageBlockView> {
     // after editing was done; that would open the keyboard. Only let that
     // happen if a field was being edited when the viewer opened.
     final wasEditing = _isEditingText(FocusManager.instance.primaryFocus);
+    // With reduced motion, the viewer opens and closes at once, and the
+    // picture doesn't fly into place.
+    final motion = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 300);
     await Navigator.of(context).push(
       PageRouteBuilder<void>(
         opaque: false,
+        transitionDuration: motion,
+        reverseTransitionDuration: motion,
         barrierColor: Colors.black,
         pageBuilder: (context, animation, _) => FadeTransition(
           opacity: animation,

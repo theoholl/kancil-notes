@@ -34,10 +34,27 @@ import java.util.concurrent.Executors
  * sheet. When another app opens a Kancil file with Kancil, "takeOpened"
  * copies it to Kancil's cache and returns its path, as "open" does; while
  * Kancil runs, "fileOpened" tells Flutter that one is waiting.
+ *
+ * Android may stop Kancil while a picker is open, to free memory, and
+ * start it again when the picker closes. The Flutter call that opened the
+ * picker is gone then, so the picker's answer is finished here instead:
+ * a backup picked to open is handed out like a file another app opened
+ * Kancil with, and a backup being saved is copied to the place picked,
+ * after which "saveFinished" tells Flutter to call "takeFinishedSave".
  */
 class MainActivity : FlutterActivity() {
+    /** The Flutter call waiting for the open picker, if it still can. */
     private var pending: MethodChannel.Result? = null
-    private var pendingPath: String? = null
+
+    /**
+     * The open picker, SAVE or OPEN, or 0 if none, and the backup being
+     * saved. Kept across a restart, unlike [pending].
+     */
+    private var picker = 0
+    private var pickerPath: String? = null
+
+    /** A save finished after a restart, not yet taken by Flutter. */
+    private var finishedSave: Map<String, String?>? = null
     private val io = Executors.newSingleThreadExecutor()
     private var channel: MethodChannel? = null
 
@@ -47,7 +64,17 @@ class MainActivity : FlutterActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         // Not again when the activity is only recreated.
         if (savedInstanceState == null) takeOpenedFile(intent)
+        picker = savedInstanceState?.getInt(PICKER) ?: 0
+        pickerPath = savedInstanceState?.getString(PICKER_PATH)
         super.onCreate(savedInstanceState)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        if (picker != 0) {
+            outState.putInt(PICKER, picker)
+            outState.putString(PICKER_PATH, pickerPath)
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -85,6 +112,10 @@ class MainActivity : FlutterActivity() {
                         takeOpened(result)
                         return@setMethodCallHandler
                     }
+                    "takeFinishedSave" -> {
+                        takeFinishedSave(result)
+                        return@setMethodCallHandler
+                    }
                 }
                 if (pending != null) {
                     result.error("busy", "A file picker is already open", null)
@@ -106,14 +137,14 @@ class MainActivity : FlutterActivity() {
                     }
                 }
                 pending = result
-                pendingPath = call.argument<String>("path")
+                picker = if (call.method == "save") SAVE else OPEN
+                pickerPath = call.argument<String>("path")
                 try {
-                    startActivityForResult(
-                        intent,
-                        if (call.method == "save") SAVE else OPEN,
-                    )
+                    startActivityForResult(intent, picker)
                 } catch (e: ActivityNotFoundException) {
                     pending = null
+                    picker = 0
+                    pickerPath = null
                     result.error("no_picker", "No app can pick files", null)
                 }
             }
@@ -125,14 +156,23 @@ class MainActivity : FlutterActivity() {
             super.onActivityResult(requestCode, resultCode, data)
             return
         }
-        val result = pending ?: return
+        if (requestCode != picker) return
+        val result = pending
+        val path = pickerPath
         pending = null
-        val uri = data?.data
-        if (resultCode != Activity.RESULT_OK || uri == null) {
+        picker = 0
+        pickerPath = null
+        // The place or file picked, or null if the picker was cancelled.
+        val uri = if (resultCode == Activity.RESULT_OK) data?.data else null
+        if (result == null) {
+            // Kancil was restarted while the picker was open.
+            finishAfterRestart(requestCode, uri, path)
+            return
+        }
+        if (uri == null) {
             result.success(null)
             return
         }
-        val path = pendingPath
         // Copying a large backup takes a moment: not on the main thread.
         io.execute {
             try {
@@ -148,6 +188,53 @@ class MainActivity : FlutterActivity() {
             } catch (e: Exception) {
                 runOnUiThread { result.error("io", e.message, null) }
             }
+        }
+    }
+
+    /**
+     * Finishes what the picker for [requestCode] was opened for, once the
+     * Flutter call that opened it is gone. [uri] is the place or file
+     * picked, or null if the picker was cancelled. [path] is the backup
+     * being saved, which Flutter can no longer delete.
+     */
+    private fun finishAfterRestart(requestCode: Int, uri: Uri?, path: String?) {
+        if (requestCode == OPEN) {
+            if (uri == null) return
+            // Offered to the person like a file another app opened.
+            opened = uri
+            channel?.invokeMethod("fileOpened", null)
+            return
+        }
+        val file = path?.let { File(it) }
+        if (uri == null) {
+            file?.delete()
+            return
+        }
+        io.execute {
+            val reply = try {
+                if (file == null) throw FileNotFoundException("No backup to save")
+                copyToUri(file, uri)
+                mapOf("place" to placeOf(uri))
+            } catch (e: Exception) {
+                mapOf("error" to (e.message ?: "Can't save the backup"))
+            } finally {
+                file?.delete()
+            }
+            runOnUiThread {
+                finishedSave = reply
+                channel?.invokeMethod("saveFinished", null)
+            }
+        }
+    }
+
+    /** Hands Flutter a save finished after a restart, if one is waiting. */
+    private fun takeFinishedSave(result: MethodChannel.Result) {
+        val reply = finishedSave
+        finishedSave = null
+        when {
+            reply == null -> result.success(null)
+            reply.containsKey("error") -> result.error("io", reply["error"], null)
+            else -> result.success(reply)
         }
     }
 
@@ -240,5 +327,7 @@ class MainActivity : FlutterActivity() {
         private const val CHANNEL = "org.kancil/backup"
         private const val SAVE = 4201
         private const val OPEN = 4202
+        private const val PICKER = "org.kancil.picker"
+        private const val PICKER_PATH = "org.kancil.pickerPath"
     }
 }

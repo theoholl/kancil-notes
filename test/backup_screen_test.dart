@@ -202,6 +202,68 @@ void main() {
     });
   });
 
+  // Android may stop Kancil while the save picker is open and start it
+  // again when the picker closes. The backup is then saved natively and
+  // the home screen says how it went.
+  group('saving after Android restarted Kancil', () {
+    testWidgets('says the backup was saved and remembers it', (tester) async {
+      final platform = FakeBackupPlatform()
+        ..startWithFinishedSave(const SavedBackup(place: 'Drive'));
+      await tester.pumpWidget(
+        KancilApp(store: await fullPhone(), backup: platform),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Backup saved'), findsOneWidget);
+
+      await openBackupScreen(tester);
+      expect(
+        find.textContaining(
+          RegExp(r'^Last backup today at \d\d:\d\d, in Drive$'),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('a save finished while Kancil runs says so too', (
+      tester,
+    ) async {
+      final platform = FakeBackupPlatform();
+      await tester.pumpWidget(
+        KancilApp(store: await fullPhone(), backup: platform),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Backup saved'), findsNothing);
+
+      platform.finishSave(const SavedBackup());
+      await tester.pumpAndSettle();
+      expect(find.text('Backup saved'), findsOneWidget);
+      await openBackupScreen(tester);
+      expect(find.textContaining('Last backup today'), findsOneWidget);
+    });
+
+    testWidgets('a failure says so', (tester) async {
+      final platform = FakeBackupPlatform()
+        ..startWithFinishedSave(Exception('gone'));
+      await tester.pumpWidget(
+        KancilApp(store: await fullPhone(), backup: platform),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Couldn’t save the backup'), findsOneWidget);
+      await openBackupScreen(tester);
+      expect(find.text('No backup yet'), findsOneWidget);
+    });
+
+    testWidgets('each save is told once', (tester) async {
+      final platform = FakeBackupPlatform()
+        ..startWithFinishedSave(const SavedBackup());
+      await tester.pumpWidget(
+        KancilApp(store: await fullPhone(), backup: platform),
+      );
+      await tester.pumpAndSettle();
+      expect(await platform.takeFinishedSave(), isNull);
+    });
+  });
+
   group('restoring', () {
     testWidgets('on a new phone, every note comes back', (tester) async {
       final platform = FakeBackupPlatform()

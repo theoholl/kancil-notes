@@ -58,6 +58,16 @@ abstract class BackupPlatform {
   /// Notifies its listeners when another app opens a Kancil file while
   /// Kancil is running. Call [takeOpenedFile] then.
   Listenable get fileOpened;
+
+  /// A backup whose save Android finished after restarting Kancil while
+  /// the picker was open, if one is waiting. The [save] call that asked
+  /// for it never answers then. Each is handed out once. Throws if the
+  /// backup couldn't be saved.
+  Future<SavedBackup?> takeFinishedSave();
+
+  /// Notifies its listeners when such a save finishes while Kancil is
+  /// running. Call [takeFinishedSave] then.
+  Listenable get saveFinished;
 }
 
 /// The platform's backup support, or null where there is none (the web).

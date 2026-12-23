@@ -38,7 +38,7 @@ class StatusBarScrim extends StatelessWidget {
   const StatusBarScrim({super.key});
 
   /// How much of the paper colour covers what scrolls underneath.
-  static const opacity = 0.55;
+  static const opacity = 0.45;
 
   @override
   Widget build(BuildContext context) {

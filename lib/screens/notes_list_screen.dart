@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../backup/backup.dart'
     show BackupException, RestoreResult, restoreBackup;
+import '../backup/backup_history.dart';
 import '../backup/backup_platform.dart';
 import '../editing/quick_todo.dart';
 import '../models/note.dart';
@@ -100,12 +101,15 @@ class _NotesListScreenState extends State<NotesListScreen>
     );
     _todo.addListener(_todoChanged);
     widget.backup?.fileOpened.addListener(_fileOpened);
+    widget.backup?.saveFinished.addListener(_saveFinished);
     unawaited(_start());
   }
 
   Future<void> _start() async {
     await _reload(withTodo: true);
-    // Kancil may have been started to open a file.
+    // Kancil may have been started to open a file, or restarted while
+    // the backup picker was open.
+    if (mounted) await _takeFinishedSave();
     if (mounted) await _takeOpenedFile();
   }
 
@@ -123,6 +127,7 @@ class _NotesListScreenState extends State<NotesListScreen>
   @override
   void dispose() {
     widget.backup?.fileOpened.removeListener(_fileOpened);
+    widget.backup?.saveFinished.removeListener(_saveFinished);
     _lifecycle.dispose();
     _todo.dispose();
     _gap.dispose();
@@ -758,6 +763,30 @@ class _NotesListScreenState extends State<NotesListScreen>
       await opened?.close();
       _takingFile = false;
     }
+  }
+
+  void _saveFinished() => unawaited(_takeFinishedSave());
+
+  /// Says how a backup save went that Android finished after restarting
+  /// Kancil while the picker was open, if one is waiting.
+  Future<void> _takeFinishedSave() async {
+    final platform = widget.backup;
+    if (platform == null) return;
+    final now = DateTime.now();
+    SavedBackup? saved;
+    try {
+      saved = await platform.takeFinishedSave();
+    } catch (_) {
+      if (mounted) _say('Couldn’t save the backup');
+      return;
+    }
+    if (saved == null) return;
+    // As Back up and restore does; only that screen's "Last backup" line
+    // would be out of date if this fails.
+    unawaited(
+      LastBackup(at: now, place: saved.place).write().catchError((_) {}),
+    );
+    if (mounted) _say('Backup saved');
   }
 
   void _say(String message) {

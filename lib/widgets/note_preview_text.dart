@@ -10,8 +10,6 @@ import '../models/note_preview.dart';
 /// boxes before open tasks, bullets before bullet lines and table rows
 /// kept apart.
 ///
-/// Icons are drawn as letters of the icon font, so that they wrap and are
-/// cut off with an ellipsis like the words around them.
 class NotePreviewText extends StatelessWidget {
   const NotePreviewText(this.lines, {super.key, this.maxLines = 2});
 
@@ -55,16 +53,11 @@ class NotePreviewText extends StatelessWidget {
     ColorScheme colors,
     TextStyle faint,
   ) {
-    TextSpan icon(IconData data, Color color) => TextSpan(
-      text: String.fromCharCode(data.codePoint),
-      style: TextStyle(
-        fontFamily: data.fontFamily,
-        package: data.fontPackage,
-        color: color,
-        // A little larger than the text, as a checkbox looks beside it.
-        fontSize: (base.fontSize ?? 14) * 1.15,
-        height: 1,
-      ),
+    // Centred on the words' lowercase letters rather than sat on the
+    // baseline, where an icon looks lifted beside the text.
+    InlineSpan icon(IconData data, Color color) => WidgetSpan(
+      alignment: PlaceholderAlignment.middle,
+      child: Icon(data, color: color, size: (base.fontSize ?? 14) * 1.2),
     );
     return switch (part) {
       PreviewText(:final text) => [TextSpan(text: text)],

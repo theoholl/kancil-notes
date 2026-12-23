@@ -7,6 +7,8 @@ import 'package:kancil/models/block.dart';
 import 'package:kancil/models/note.dart';
 import 'package:kancil/models/note_preview.dart';
 import 'package:kancil/storage/note_store.dart';
+import 'package:kancil/widgets/note_preview_text.dart';
+import 'package:material_ui/material_ui.dart';
 
 ChecklistBlock checklist(Map<String, bool> items) => ChecklistBlock(
   items: [
@@ -185,5 +187,28 @@ void main() {
       expect(listPlaceFor(at('mid', 10), notes), 3);
       expect(listPlaceFor(at('newest', 21), notes), 2);
     });
+  });
+
+  testWidgets('a long checklist preview is cut off at two lines', (
+    tester,
+  ) async {
+    final note = Note(
+      id: 'n',
+      title: 'Groceries',
+      blocks: [
+        checklist({for (var i = 0; i < 40; i++) 'Item number $i': i.isEven}),
+      ],
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SizedBox(width: 300, child: NotePreviewText(note.richPreview)),
+        ),
+      ),
+    );
+    expect(tester.takeException(), isNull);
+    final text = tester.widget<Text>(find.byType(Text).first);
+    expect(text.maxLines, 2);
+    expect(tester.getSize(find.byType(NotePreviewText)).height, lessThan(60));
   });
 }

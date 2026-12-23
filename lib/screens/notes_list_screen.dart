@@ -101,7 +101,6 @@ class _NotesListScreenState extends State<NotesListScreen>
       onPause: _saveTodo,
       onDetach: _saveTodo,
     );
-    _todo.addListener(_todoChanged);
     widget.backup?.fileOpened.addListener(_fileOpened);
     widget.backup?.saveFinished.addListener(_saveFinished);
     unawaited(_start());
@@ -113,15 +112,6 @@ class _NotesListScreenState extends State<NotesListScreen>
     // the backup picker was open.
     if (mounted) await _takeFinishedSave();
     if (mounted) await _takeOpenedFile();
-  }
-
-  bool _hadTodo = false;
-
-  /// Shows the search button once the to-do list exists, even with no
-  /// notes. The card follows its own changes.
-  void _todoChanged() {
-    final has = _todo.note != null;
-    if (has != _hadTodo && mounted) setState(() => _hadTodo = has);
   }
 
   void _saveTodo() => unawaited(_todo.flush());
@@ -659,15 +649,10 @@ class _NotesListScreenState extends State<NotesListScreen>
     setState(() => _searching = false);
   }
 
-  /// Whether there is anything to search: notes or the to-do list.
-  bool get _canSearch {
-    final notes = _notes;
-    return notes != null && (notes.isNotEmpty || _todo.note != null);
-  }
-
-  /// Starts a search from the button in the greeting, if there's anything
-  /// to search.
-  VoidCallback? get _onSearch => _canSearch ? _startSearch : null;
+  /// Starts a search from the button in the greeting. The button is always
+  /// there, even on a first start with nothing to search yet, so the home
+  /// screen looks the same whether or not there are notes.
+  VoidCallback get _onSearch => _startSearch;
 
   /// Opens "Back up and restore", where the platform has backups.
   VoidCallback? get _onBackup =>
@@ -996,7 +981,7 @@ class _Greeting extends StatelessWidget {
     this.below,
   });
 
-  /// Opens the search, or null when there's nothing to search.
+  /// Opens the search.
   final VoidCallback? onSearch;
 
   /// Opens "Back up and restore", or null where there are no backups.
@@ -1133,8 +1118,8 @@ class _TodoBlock extends StatelessWidget {
   }
 }
 
-/// The top row of the greeting: the app's name, and the search button when
-/// there's something to search.
+/// The top row of the greeting: the app's name, the search button and the
+/// ⋮ menu with Back up and restore.
 class _BlockTop extends StatelessWidget {
   const _BlockTop({this.onSearch, this.onBackup});
 

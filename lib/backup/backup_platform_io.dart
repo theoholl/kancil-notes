@@ -26,7 +26,12 @@ BackupPlatform? backupPlatform() =>
 class AndroidBackupPlatform implements BackupPlatform {
   AndroidBackupPlatform() {
     _channel.setMethodCallHandler((call) async {
-      if (call.method == 'fileOpened') _fileOpened.notify();
+      switch (call.method) {
+        case 'fileOpened':
+          _fileOpened.notify();
+        case 'saveFinished':
+          _saveFinished.notify();
+      }
     });
   }
 
@@ -36,6 +41,11 @@ class AndroidBackupPlatform implements BackupPlatform {
 
   @override
   Listenable get fileOpened => _fileOpened;
+
+  final _saveFinished = _Notifier();
+
+  @override
+  Listenable get saveFinished => _saveFinished;
 
   @override
   Future<SavedBackup?> save(NoteStore store, {required String fileName}) async {
@@ -66,6 +76,15 @@ class AndroidBackupPlatform implements BackupPlatform {
   @override
   Future<OpenedBackup?> takeOpenedFile() async =>
       _read(await _channel.invokeMapMethod<String, Object?>('takeOpened'));
+
+  @override
+  Future<SavedBackup?> takeFinishedSave() async {
+    final reply = await _channel.invokeMapMethod<String, Object?>(
+      'takeFinishedSave',
+    );
+    if (reply == null) return null;
+    return SavedBackup(place: reply['place'] as String?);
+  }
 
   @override
   Future<void> shareNote(NoteStore store, Note note) async {

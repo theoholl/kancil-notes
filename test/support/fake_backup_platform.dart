@@ -89,6 +89,35 @@ class FakeBackupPlatform implements BackupPlatform {
   @override
   Listenable get fileOpened => _fileOpened;
 
+  /// A save Android finished after restarting Kancil, until it is taken:
+  /// a [SavedBackup], or an error to throw.
+  Object? _finishedSave;
+
+  /// Finishes a save after a restart, as Android would, while Kancil runs.
+  void finishSave(Object savedOrError) {
+    _finishedSave = savedOrError;
+    _saveFinished.notify();
+  }
+
+  /// Like [finishSave], but before Kancil starts.
+  void startWithFinishedSave(Object savedOrError) =>
+      _finishedSave = savedOrError;
+
+  @override
+  Future<SavedBackup?> takeFinishedSave() async {
+    final finished = _finishedSave;
+    _finishedSave = null;
+    if (finished == null || finished is SavedBackup) {
+      return finished as SavedBackup?;
+    }
+    throw finished;
+  }
+
+  final _saveFinished = _Notifier();
+
+  @override
+  Listenable get saveFinished => _saveFinished;
+
   Future<OpenedBackup?> _read(Uint8List? bytes, String openName) async {
     if (bytes == null) return null;
     try {

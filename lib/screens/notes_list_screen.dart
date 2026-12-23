@@ -5,10 +5,12 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../backup/backup.dart'
     show BackupException, RestoreResult, restoreBackup;
+import '../backup/backup_history.dart';
 import '../backup/backup_platform.dart';
 import '../editing/quick_todo.dart';
 import '../models/note.dart';
@@ -20,6 +22,7 @@ import '../mascot/sniffing_kancil.dart';
 import '../search/note_search.dart';
 import '../widgets/note_preview_text.dart';
 import '../widgets/quick_todo_card.dart';
+import '../widgets/system_bars.dart';
 import 'backup_screen.dart';
 import 'note_screen.dart';
 import '../mascot/wake_up_transition.dart';
@@ -100,12 +103,15 @@ class _NotesListScreenState extends State<NotesListScreen>
     );
     _todo.addListener(_todoChanged);
     widget.backup?.fileOpened.addListener(_fileOpened);
+    widget.backup?.saveFinished.addListener(_saveFinished);
     unawaited(_start());
   }
 
   Future<void> _start() async {
     await _reload(withTodo: true);
-    // Kancil may have been started to open a file.
+    // Kancil may have been started to open a file, or restarted while
+    // the backup picker was open.
+    if (mounted) await _takeFinishedSave();
     if (mounted) await _takeOpenedFile();
   }
 
@@ -123,6 +129,7 @@ class _NotesListScreenState extends State<NotesListScreen>
   @override
   void dispose() {
     widget.backup?.fileOpened.removeListener(_fileOpened);
+    widget.backup?.saveFinished.removeListener(_saveFinished);
     _lifecycle.dispose();
     _todo.dispose();
     _gap.dispose();
@@ -534,7 +541,10 @@ class _NotesListScreenState extends State<NotesListScreen>
     }
     if (moveFrom >= 0 && moveFrom + 1 >= notes.length) rows.add(-1);
     return ListView.builder(
-      padding: const EdgeInsets.only(bottom: 96),
+      padding: EdgeInsets.only(
+        top: MediaQuery.paddingOf(context).top,
+        bottom: 96,
+      ),
       // The greeting with the to-do list comes first, then the labels and
       // one tile per note.
       itemCount: rows.length + 1,
@@ -772,6 +782,30 @@ class _NotesListScreenState extends State<NotesListScreen>
     }
   }
 
+  void _saveFinished() => unawaited(_takeFinishedSave());
+
+  /// Says how a backup save went that Android finished after restarting
+  /// Kancil while the picker was open, if one is waiting.
+  Future<void> _takeFinishedSave() async {
+    final platform = widget.backup;
+    if (platform == null) return;
+    final now = DateTime.now();
+    SavedBackup? saved;
+    try {
+      saved = await platform.takeFinishedSave();
+    } catch (_) {
+      if (mounted) _say('Couldn’t save the backup');
+      return;
+    }
+    if (saved == null) return;
+    // As Back up and restore does; only that screen's "Last backup" line
+    // would be out of date if this fails.
+    unawaited(
+      LastBackup(at: now, place: saved.place).write().catchError((_) {}),
+    );
+    if (mounted) _say('Backup saved');
+  }
+
   void _say(String message) {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
@@ -879,16 +913,20 @@ class _NotesListScreenState extends State<NotesListScreen>
   }
 
   Widget _scaffold(List<Note>? notes) {
-    return Scaffold(
+    final searching = _searching && notes != null;
+    final scaffold = Scaffold(
       appBar: _searching ? _searchBar() : null,
       body: Stack(
         children: [
           const Positioned.fill(child: BatikBackground()),
           Positioned.fill(
-            child: _searching && notes != null
+            child: searching
                 ? _searchBody(notes)
-                : SafeArea(bottom: false, child: _body(notes)),
+                // The list starts below the status bar but scrolls up
+                // under it, where the scrim lets it show through.
+                : SafeArea(top: false, bottom: false, child: _body(notes)),
           ),
+          if (!_searching) const StatusBarScrim(),
           // Kancil keeps out of the search: hidden there, but still on its
           // way, so it is gone or back home when the search closes.
           Positioned.fill(
@@ -913,6 +951,11 @@ class _NotesListScreenState extends State<NotesListScreen>
               icon: const Icon(Icons.add),
               label: const Text('New note'),
             ),
+    );
+    // There is no title bar here to set the status bar's icons.
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: systemBarsStyle(Theme.of(context).brightness),
+      child: scaffold,
     );
   }
 }
@@ -1377,7 +1420,9 @@ class _EmptyState extends StatelessWidget {
       slivers: [
         if (top != null)
           SliverPadding(
-            padding: const EdgeInsets.only(top: 4),
+            padding: EdgeInsets.only(
+              top: 4 + MediaQuery.paddingOf(context).top,
+            ),
             sliver: SliverToBoxAdapter(child: top),
           ),
         SliverFillRemaining(

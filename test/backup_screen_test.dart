@@ -363,7 +363,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Kancil can’t read this file'), findsOneWidget);
       expect(
-        find.textContaining('“holiday.zip” isn’t a Kancil backup'),
+        find.textContaining('“holiday.zip” isn’t a Kancil file'),
         findsOneWidget,
       );
 

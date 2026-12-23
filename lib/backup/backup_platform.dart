@@ -2,6 +2,9 @@
 // Copyright (C) 2026 The Kancil authors.
 // Licensed under the GNU General Public License version 3. See LICENSE.
 
+import 'package:flutter/foundation.dart';
+
+import '../models/note.dart';
 import '../storage/note_store.dart';
 import 'backup.dart';
 import 'backup_platform_stub.dart'
@@ -42,6 +45,19 @@ abstract class BackupPlatform {
   /// Asks the person for a backup file and reads its notes. Returns null if
   /// they cancel. Throws a [BackupException] if the file can't be restored.
   Future<OpenedBackup?> open();
+
+  /// Writes [note] to a Kancil file and offers it to other apps through
+  /// the system's share sheet.
+  Future<void> shareNote(NoteStore store, Note note);
+
+  /// The Kancil file another app opened Kancil with, if one is waiting,
+  /// read like [open]. Each file is handed out once. Throws a
+  /// [BackupException] if it can't be read.
+  Future<OpenedBackup?> takeOpenedFile();
+
+  /// Notifies its listeners when another app opens a Kancil file while
+  /// Kancil is running. Call [takeOpenedFile] then.
+  Listenable get fileOpened;
 }
 
 /// The platform's backup support, or null where there is none (the web).

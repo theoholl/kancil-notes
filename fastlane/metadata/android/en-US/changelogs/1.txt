@@ -1,0 +1,1 @@
+First development release, signed with the release key. Notes with text, checklists, tables and pictures, formatting and bullets, search, pinning, a home to-do list, note sharing, and backup and restore.

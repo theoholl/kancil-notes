@@ -89,6 +89,17 @@ jobs:
         with:
           name: check-key
       - run: tool/build_android.sh apk
+      # PRIVACY.md and the store's Data safety answers say Kancil cannot
+      # use the internet. This keeps that true when a plugin is added.
+      - name: Check the APK does not ask for internet access
+        if: matrix.flutter == 'toolcache'
+        run: |
+          aapt2="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)aapt2"
+          "$aapt2" dump permissions build/app/outputs/flutter-apk/app-release.apk | tee permissions.txt
+          if grep -q 'android.permission.INTERNET' permissions.txt; then
+            echo "::error::The release APK asks for internet access. Update PRIVACY.md and docs/store/google-play.md before allowing it."
+            exit 1
+          fi
       # The toolcache build is also kept to try on a phone. It is signed
       # with the throwaway key, so Android asks you to allow installing
       # it, and it cannot update a Kancil from a store.

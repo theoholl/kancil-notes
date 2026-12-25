@@ -290,3 +290,5 @@ test/                        model, storage, editor and app tests
 ## License
 
 Kancil is licensed under the [GNU General Public License v3.0](LICENSE).
+
+Kancil collects no data; see the [privacy policy](PRIVACY.md).

@@ -29,34 +29,99 @@ jobs:
       - run: flutter analyze
       - run: flutter test
 
-  android:
-    name: Build Android APK
+  # A throwaway signing key, made fresh for each run and shared by the two
+  # Android builds below, so their APKs can be compared byte for byte. It
+  # is not the release key, which only the release workflow can use.
+  check-key:
+    name: Make a throwaway signing key
     needs: test
     runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: >-
+          keytool -genkeypair -keystore check.jks -alias check
+          -keyalg RSA -keysize 2048 -validity 1
+          -storepass checkonly -dname CN=check
+      - uses: actions/upload-artifact@v7
+        with:
+          name: check-key
+          path: check.jks
+          retention-days: 1
+
+  # Builds the APK twice, on two machines, in the folder F-Droid builds
+  # in. One uses the usual Flutter install, the other a Flutter clone in
+  # the place F-Droid keeps it, so a difference in where Flutter lives
+  # shows up here rather than on F-Droid.
+  android:
+    name: Build Android APK (${{ matrix.flutter }})
+    needs: check-key
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        flutter: [toolcache, fdroid-path]
+    env:
+      KANCIL_KEYSTORE_FILE: ${{ github.workspace }}/check.jks
+      KANCIL_KEYSTORE_PASSWORD: checkonly
+      KANCIL_KEY_ALIAS: check
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '17'
-      - uses: subosito/flutter-action@v2
+      - if: matrix.flutter == 'toolcache'
+        uses: subosito/flutter-action@v2
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
           cache: true
-      - run: flutter pub get
-      # Signed with the debug key for now, so it installs on a phone or an
-      # emulator but cannot be published to a store.
-      - run: flutter build apk --release
-      # Uploaded without zipping, so the download is the APK itself, ready to
-      # copy to a phone. With archive: false the file name becomes the
-      # artifact name, so the APK is renamed first.
-      - run: cp build/app/outputs/flutter-apk/app-release.apk kancil.apk
+      - if: matrix.flutter == 'fdroid-path'
+        run: |
+          sudo mkdir -p /home/vagrant/build/srclib
+          sudo chown -R "$(id -u):$(id -g)" /home/vagrant
+          git clone --quiet --depth 1 --branch "$FLUTTER_VERSION" \
+            https://github.com/flutter/flutter.git /home/vagrant/build/srclib/flutter
+          echo /home/vagrant/build/srclib/flutter/bin >> "$GITHUB_PATH"
+      - uses: actions/download-artifact@v8
+        with:
+          name: check-key
+      - run: tool/build_android.sh apk
+      # The toolcache build is also kept to try on a phone. It is signed
+      # with the throwaway key, so Android asks you to allow installing
+      # it, and it cannot update a Kancil from a store.
+      - run: cp build/app/outputs/flutter-apk/app-release.apk kancil-${{ matrix.flutter }}.apk
       - uses: actions/upload-artifact@v7
         with:
-          path: kancil.apk
+          path: kancil-${{ matrix.flutter }}.apk
           archive: false
           retention-days: 30
+
+  reproducible:
+    name: Check the APK builds reproducibly
+    needs: android
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: kancil-*.apk
+          merge-multiple: true
+      - name: Compare the two builds
+        run: |
+          sha256sum kancil-*.apk
+          if cmp -s kancil-toolcache.apk kancil-fdroid-path.apk; then
+            echo "The two builds are identical."
+            exit 0
+          fi
+          echo "::error::The two APK builds differ, so F-Droid's build would not match ours."
+          echo "Files that differ:"
+          mkdir a b
+          unzip -q kancil-toolcache.apk -d a
+          unzip -q kancil-fdroid-path.apk -d b
+          diff -rq a b || true
+          exit 1
 
   web:
     name: Build web app

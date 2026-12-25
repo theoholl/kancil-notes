@@ -1,0 +1,134 @@
+name: Release
+
+# Pushing a version tag, such as v0.1.0 or v1.0.0, builds Kancil signed
+# with the release key and puts the APK on a draft GitHub Release. Look it
+# over and publish it by hand. F-Droid downloads the published APK, checks
+# that its own build matches, and ships ours with our signature.
+#
+# Tags starting with v0. become pre-releases, for trying builds before the
+# store launch. The tag must match the version in pubspec.yaml.
+on:
+  push:
+    tags: ['v*']
+
+env:
+  FLUTTER_VERSION: '3.50.3'
+
+jobs:
+  release:
+    name: Build and sign the release
+    runs-on: ubuntu-latest
+    # The release key lives in this environment's secrets, and the
+    # environment only accepts v* tags, so no branch or pull request can
+    # read it.
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check the tag matches pubspec.yaml
+        id: version
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          version="$(sed -n 's/^version: \([^+]*\)+\([0-9]*\).*/\1/p' pubspec.yaml)"
+          code="$(sed -n 's/^version: [^+]*+\([0-9]*\).*/\1/p' pubspec.yaml)"
+          if [[ "$tag" != "v$version" ]]; then
+            echo "::error::Tag $tag does not match version $version in pubspec.yaml."
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          if [[ "$version" == 0.* || "$version" == *-* ]]; then
+            echo "prerelease=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "prerelease=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: Unpack the keys
+        id: keys
+        env:
+          RELEASE_KEYSTORE: ${{ secrets.KANCIL_KEYSTORE_BASE64 }}
+          UPLOAD_KEYSTORE: ${{ secrets.KANCIL_UPLOAD_KEYSTORE_BASE64 }}
+        run: |
+          echo "$RELEASE_KEYSTORE" | base64 --decode > "$RUNNER_TEMP/release.jks"
+          if [[ -n "$UPLOAD_KEYSTORE" ]]; then
+            echo "$UPLOAD_KEYSTORE" | base64 --decode > "$RUNNER_TEMP/upload.jks"
+            echo "upload=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build the APK, signed with the release key
+        env:
+          KANCIL_KEYSTORE_FILE: ${{ runner.temp }}/release.jks
+          KANCIL_KEYSTORE_PASSWORD: ${{ secrets.KANCIL_KEYSTORE_PASSWORD }}
+          KANCIL_KEY_ALIAS: ${{ secrets.KANCIL_KEY_ALIAS }}
+        run: |
+          tool/build_android.sh apk
+          cp build/app/outputs/flutter-apk/app-release.apk \
+            "kancil-${{ steps.version.outputs.version }}.apk"
+
+      - name: Check the APK carries the release key
+        run: |
+          apksigner="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner"
+          "$apksigner" verify --print-certs "kancil-${{ steps.version.outputs.version }}.apk" \
+            | tee certs.txt
+          if grep -qi 'CN=Android Debug' certs.txt; then
+            echo "::error::The APK is signed with the debug key, not the release key."
+            exit 1
+          fi
+          echo "Put this SHA-256 in F-Droid's AllowedAPKSigningKeys:"
+          sed -n 's/.*certificate SHA-256 digest: //p' certs.txt | head -1
+
+      # For Google Play. Only built once the upload key is in the
+      # environment's secrets.
+      - name: Build the app bundle, signed with the upload key
+        if: steps.keys.outputs.upload == 'true'
+        env:
+          KANCIL_KEYSTORE_FILE: ${{ runner.temp }}/upload.jks
+          KANCIL_KEYSTORE_PASSWORD: ${{ secrets.KANCIL_UPLOAD_KEYSTORE_PASSWORD }}
+          KANCIL_KEY_ALIAS: ${{ secrets.KANCIL_UPLOAD_KEY_ALIAS }}
+        run: |
+          tool/build_android.sh appbundle
+          cp build/app/outputs/bundle/release/app-release.aab \
+            "kancil-${{ steps.version.outputs.version }}.aab"
+
+      # The app bundle is only for uploading to Play Console, so it stays
+      # off the public release page.
+      - name: Keep the app bundle for Play Console
+        if: steps.keys.outputs.upload == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          path: kancil-${{ steps.version.outputs.version }}.aab
+          archive: false
+          retention-days: 90
+
+      - name: Make a draft GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+          CODE: ${{ steps.version.outputs.code }}
+          PRERELEASE: ${{ steps.version.outputs.prerelease }}
+        run: |
+          changelog="fastlane/metadata/android/en-US/changelogs/$CODE.txt"
+          if [[ -f "$changelog" ]]; then
+            cp "$changelog" notes.md
+          else
+            echo "Kancil $VERSION" > notes.md
+          fi
+          flags=(--draft --title "Kancil $VERSION" --notes-file notes.md)
+          if [[ "$PRERELEASE" == true ]]; then flags+=(--prerelease); fi
+          gh release create "$GITHUB_REF_NAME" "kancil-$VERSION.apk" "${flags[@]}"
+
+      - name: Remove the keys
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.jks" "$RUNNER_TEMP/upload.jks"

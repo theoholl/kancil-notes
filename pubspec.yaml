@@ -5,7 +5,7 @@ publish_to: 'none'
 
 # The version name, then the build number after the +. On Android these
 # become versionName and versionCode.
-version: 1.0.0+1
+version: 0.1.0+1
 
 environment:
   sdk: ^3.14.3

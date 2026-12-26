@@ -289,6 +289,18 @@ test/                        model, storage, editor and app tests
 
 ## License
 
-Kancil is licensed under the [GNU General Public License v3.0](LICENSE).
+Kancil is free software: you can redistribute it and/or modify it under the
+terms of the [GNU General Public License](LICENSE), version 3 or (at your
+option) any later version (`GPL-3.0-or-later`). Every source file says so in
+its header.
+
+Kancil comes with no warranty; see the license for details.
+
+Kancil builds on Flutter and a few packages from the Flutter and Dart teams,
+all under BSD-3-Clause, MIT or Apache-2.0 licenses, which the GPL allows. The
+app lists them all under ⋮ > About Kancil > View licenses.
+`lib/widgets/reorder/reorderable_list.dart` is a lightly changed copy of
+Flutter's own file and stays under Flutter's BSD license, which sits next to
+it as `LICENSE-flutter`.
 
 Kancil collects no data; see the [privacy policy](PRIVACY.md).

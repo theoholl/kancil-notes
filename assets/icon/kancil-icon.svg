@@ -1,4 +1,4 @@
-<!-- Kancil app icon: an origami mouse-deer head. Part of Kancil, GPL-3.0. -->
+<!-- Kancil app icon: an origami mouse-deer head. Part of Kancil, GPL-3.0-or-later. -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="26 0 160 160">
   <circle cx="106" cy="80" r="80" fill="#F3E3D6"/>
   <g transform="translate(106 80) scale(1.0) translate(-106 -80)">

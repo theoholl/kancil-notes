@@ -6,6 +6,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../widgets/readable_width.dart';
 import '../backup/backup.dart';
 import '../backup/backup_history.dart';
 import '../backup/backup_platform.dart';
@@ -160,100 +161,107 @@ class _BackupScreenState extends State<BackupScreen> {
         body: Stack(
           children: [
             const Positioned.fill(child: BatikBackground()),
-            ListView(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(8, 4, 8, 16),
-                  child: Semantics(
-                    header: true,
-                    child: Text(
-                      'Back up and restore',
-                      style: theme.textTheme.headlineMedium,
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final side = 16 + readableSide(constraints.maxWidth - 32);
+                return ListView(
+                  padding: EdgeInsets.fromLTRB(side, 0, side, 32),
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(8, 4, 8, 16),
+                      child: Semantics(
+                        header: true,
+                        child: Text(
+                          'Back up and restore',
+                          style: theme.textTheme.headlineMedium,
+                        ),
+                      ),
                     ),
-                  ),
-                ),
-                _Card(
-                  color: colors.surfaceContainerHigh,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
+                    _Card(
+                      color: colors.surfaceContainerHigh,
+                      child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Expanded(child: _ContentsSummary(_contents)),
-                          const SizedBox(width: 8),
-                          const ExcludeSemantics(
-                            child: KancilMascot(width: 104),
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(child: _ContentsSummary(_contents)),
+                              const SizedBox(width: 8),
+                              const ExcludeSemantics(
+                                child: KancilMascot(width: 104),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 16),
+                          FilledButton.icon(
+                            onPressed: busy ? null : _save,
+                            icon: _busy == _Busy.saving
+                                ? const _Spinner()
+                                : const Icon(Icons.save_outlined),
+                            label: Text(
+                              _busy == _Busy.saving
+                                  ? 'Saving…'
+                                  : 'Save a backup',
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                          Divider(height: 1, color: colors.outlineVariant),
+                          const SizedBox(height: 12),
+                          _LastBackupLine(last: _last, known: _lastRead),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    _Card(
+                      color: colors.surfaceContainerLowest,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Semantics(
+                            header: true,
+                            child: Text(
+                              'Restore',
+                              style: theme.textTheme.titleMedium,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            'Add the notes from a Kancil backup file. Nothing on '
+                            'this phone is deleted.',
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: colors.onSurfaceVariant,
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                          OutlinedButton.icon(
+                            onPressed: busy ? null : _restore,
+                            icon: _busy == _Busy.restoring
+                                ? const _Spinner()
+                                : const Icon(Icons.folder_open_outlined),
+                            label: Text(
+                              _busy == _Busy.restoring
+                                  ? 'Restoring…'
+                                  : 'Open a backup file',
+                            ),
                           ),
                         ],
                       ),
-                      const SizedBox(height: 16),
-                      FilledButton.icon(
-                        onPressed: busy ? null : _save,
-                        icon: _busy == _Busy.saving
-                            ? const _Spinner()
-                            : const Icon(Icons.save_outlined),
-                        label: Text(
-                          _busy == _Busy.saving ? 'Saving…' : 'Save a backup',
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      Divider(height: 1, color: colors.outlineVariant),
-                      const SizedBox(height: 12),
-                      _LastBackupLine(last: _last, known: _lastRead),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 12),
-                _Card(
-                  color: colors.surfaceContainerLowest,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Semantics(
-                        header: true,
-                        child: Text(
-                          'Restore',
-                          style: theme.textTheme.titleMedium,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Add the notes from a Kancil backup file. Nothing on '
-                        'this phone is deleted.',
-                        style: theme.textTheme.bodyMedium?.copyWith(
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 16, 12, 0),
+                      child: Text(
+                        'Keep the file somewhere that is not this phone, such as '
+                        'a cloud drive, a computer or a USB stick. Inside is a '
+                        'plain zip of your notes as readable JSON files, with '
+                        'their pictures.',
+                        style: theme.textTheme.bodySmall?.copyWith(
                           color: colors.onSurfaceVariant,
                         ),
                       ),
-                      const SizedBox(height: 16),
-                      OutlinedButton.icon(
-                        onPressed: busy ? null : _restore,
-                        icon: _busy == _Busy.restoring
-                            ? const _Spinner()
-                            : const Icon(Icons.folder_open_outlined),
-                        label: Text(
-                          _busy == _Busy.restoring
-                              ? 'Restoring…'
-                              : 'Open a backup file',
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 16, 12, 0),
-                  child: Text(
-                    'Keep the file somewhere that is not this phone, such as '
-                    'a cloud drive, a computer or a USB stick. Inside is a '
-                    'plain zip of your notes as readable JSON files, with '
-                    'their pictures.',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: colors.onSurfaceVariant,
                     ),
-                  ),
-                ),
-              ],
+                  ],
+                );
+              },
             ),
           ],
         ),

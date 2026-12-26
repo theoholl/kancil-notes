@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../models/inline_styles.dart';
+import '../readable_width.dart';
 import 'styled_text_controller.dart';
 
 /// Bold, italic, link and bullet buttons for the text block being edited. When the
@@ -61,63 +62,74 @@ class FormattingBar extends StatelessWidget {
         color: theme.colorScheme.surfaceContainer,
         child: SafeArea(
           top: false,
-          child: SizedBox(
-            height: 48,
-            child: ListenableBuilder(
-              listenable: controller,
-              builder: (context, _) {
-                final link = controller.link;
-                return Row(
-                  children: [
-                    const SizedBox(width: 12),
-                    style(InlineStyle.bold, Icons.format_bold, 'Bold'),
-                    style(InlineStyle.italic, Icons.format_italic, 'Italic'),
-                    button(
-                      key: const Key('format-link'),
-                      icon: Icons.link,
-                      tooltip: link == null ? 'Add link' : 'Edit link',
-                      on: link != null,
-                      onPressed: onEditLink,
-                    ),
-                    button(
-                      key: const Key('format-bullets'),
-                      icon: Icons.format_list_bulleted,
-                      tooltip: 'Bulleted list',
-                      on: controller.isBulletLine,
-                      onPressed: controller.toggleBullets,
-                    ),
-                    if (link != null) ...[
-                      const SizedBox(width: 4),
-                      Expanded(
-                        child: Tooltip(
-                          message: 'Open link',
-                          child: TextButton.icon(
-                            key: const Key('open-link'),
-                            onPressed: () => onOpenLink(link.url),
-                            icon: const Icon(Icons.open_in_new, size: 18),
-                            label: Text(
-                              displayUrl(link.url),
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            style: TextButton.styleFrom(
-                              alignment: Alignment.centerLeft,
+          // On a wide screen the buttons line up with the note's sheet.
+          child: Center(
+            heightFactor: 1,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: readableWidth),
+              child: SizedBox(
+                height: 48,
+                child: ListenableBuilder(
+                  listenable: controller,
+                  builder: (context, _) {
+                    final link = controller.link;
+                    return Row(
+                      children: [
+                        const SizedBox(width: 12),
+                        style(InlineStyle.bold, Icons.format_bold, 'Bold'),
+                        style(
+                          InlineStyle.italic,
+                          Icons.format_italic,
+                          'Italic',
+                        ),
+                        button(
+                          key: const Key('format-link'),
+                          icon: Icons.link,
+                          tooltip: link == null ? 'Add link' : 'Edit link',
+                          on: link != null,
+                          onPressed: onEditLink,
+                        ),
+                        button(
+                          key: const Key('format-bullets'),
+                          icon: Icons.format_list_bulleted,
+                          tooltip: 'Bulleted list',
+                          on: controller.isBulletLine,
+                          onPressed: controller.toggleBullets,
+                        ),
+                        if (link != null) ...[
+                          const SizedBox(width: 4),
+                          Expanded(
+                            child: Tooltip(
+                              message: 'Open link',
+                              child: TextButton.icon(
+                                key: const Key('open-link'),
+                                onPressed: () => onOpenLink(link.url),
+                                icon: const Icon(Icons.open_in_new, size: 18),
+                                label: Text(
+                                  displayUrl(link.url),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                style: TextButton.styleFrom(
+                                  alignment: Alignment.centerLeft,
+                                ),
+                              ),
                             ),
                           ),
-                        ),
-                      ),
-                      IconButton(
-                        key: const Key('remove-link'),
-                        tooltip: 'Remove link',
-                        icon: const Icon(Icons.link_off),
-                        color: theme.colorScheme.onSurfaceVariant,
-                        onPressed: () =>
-                            controller.removeLink(link.start, link.end),
-                      ),
-                      const SizedBox(width: 4),
-                    ],
-                  ],
-                );
-              },
+                          IconButton(
+                            key: const Key('remove-link'),
+                            tooltip: 'Remove link',
+                            icon: const Icon(Icons.link_off),
+                            color: theme.colorScheme.onSurfaceVariant,
+                            onPressed: () =>
+                                controller.removeLink(link.start, link.end),
+                          ),
+                          const SizedBox(width: 4),
+                        ],
+                      ],
+                    );
+                  },
+                ),
+              ),
             ),
           ),
         ),

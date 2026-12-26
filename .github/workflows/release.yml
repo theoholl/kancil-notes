@@ -12,7 +12,7 @@ on:
     tags: ['v*']
 
 env:
-  FLUTTER_VERSION: '3.50.3'
+  FLUTTER_VERSION: '3.50.4'
 
 jobs:
   release:
@@ -128,7 +128,3 @@ jobs:
           flags=(--draft --title "Kancil $VERSION" --notes-file notes.md)
           if [[ "$PRERELEASE" == true ]]; then flags+=(--prerelease); fi
           gh release create "$GITHUB_REF_NAME" "kancil-$VERSION.apk" "${flags[@]}"
-
-      - name: Remove the keys
-        if: always()
-        run: rm -f "$RUNNER_TEMP/release.jks" "$RUNNER_TEMP/upload.jks"

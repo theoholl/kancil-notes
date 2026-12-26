@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  FLUTTER_VERSION: '3.50.3'
+  FLUTTER_VERSION: '3.50.4'
 
 jobs:
   test:
@@ -37,10 +37,7 @@ jobs:
     needs: test
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: '17'
+      # keytool comes with the Java already on the runner.
       - run: >-
           keytool -genkeypair -keystore check.jks -alias check
           -keyalg RSA -keysize 2048 -validity 1

@@ -233,7 +233,36 @@ Device Manager (or with `flutter emulators --create`), then run
 
 Every push and pull request runs the tests on GitHub Actions and builds an
 APK and the web app. Download them from the run's **Artifacts** section. The
-APK is signed with a debug key, so Android asks you to allow installing it.
+APK is signed with a throwaway key, so Android asks you to allow installing
+it, and it cannot update a Kancil installed from a release.
+
+The APK is built twice, on two machines and with Flutter in two places, in
+the folder F-Droid builds in (`tool/build_android.sh`). The check fails if
+the two differ, because F-Droid only ships our signed APK when its own build
+matches it byte for byte.
+
+## Releases
+
+Releases are signed with Kancil's release key, the same key for F-Droid and
+Google Play, so you can switch between them without losing your notes. The
+key is kept in the secrets of the repository's `release` environment, which
+only version tags can use.
+
+To make a release:
+
+1. Raise `version` in `pubspec.yaml`: the name, and the number after the `+`
+   (Android's version code, which must go up every time)
+2. Add `fastlane/metadata/android/en-US/changelogs/<version code>.txt`
+3. Merge, then tag the commit, such as `git tag v0.1.0 && git push origin v0.1.0`
+4. The Release workflow builds the signed APK (and, with the upload key, the
+   app bundle for Google Play) and makes a draft GitHub Release. Publish it
+
+Versions starting with `0.` are pre-releases for trying the app before the
+store launch.
+
+To sign a release build on your own computer, put the key's details in
+`android/key.properties` (git ignores it), as described at the top of
+`android/app/build.gradle.kts`.
 
 ## Code layout
 
@@ -261,3 +290,5 @@ test/                        model, storage, editor and app tests
 ## License
 
 Kancil is licensed under the [GNU General Public License v3.0](LICENSE).
+
+Kancil collects no data; see the [privacy policy](PRIVACY.md).

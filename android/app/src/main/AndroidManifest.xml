@@ -48,6 +48,15 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/share_paths"/>
         </provider>
+        <!-- Flutter adds this switch itself, on or off depending on which
+             channel it thinks it is on. A Flutter checked out at a release
+             tag, as on F-Droid's build server, counts as no channel and
+             turns it on, while an installed stable Flutter leaves it out,
+             so the two APKs would differ. Setting it here, to stable's
+             default, makes every build the same. -->
+        <meta-data
+            android:name="io.flutter.embedding.android.EnableHcpp"
+            android:value="false" />
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

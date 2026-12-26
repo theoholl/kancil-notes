@@ -1,0 +1,21 @@
+<p>Kancil is a free, open source note app, named after the clever mouse-deer of Indonesian folklore. An origami Kancil greets you at the top of your notes.</p>
+
+<p>A note is a stack of blocks that you can mix and reorder:</p>
+<ul>
+<li><b>Text</b> with bold, italic, links and bullet lists</li>
+<li><b>Checklists</b> that you tick off, reorder and swipe away</li>
+<li><b>Tables</b> with a heading row, for anything with columns</li>
+<li><b>Pictures</b> with captions, shown full screen with pinch to zoom</li>
+</ul>
+
+<p>Also in Kancil:</p>
+<ul>
+<li>Search across all your notes, even inside checklists and tables</li>
+<li>Pin important notes to the top</li>
+<li>A quick to-do list right on the home screen</li>
+<li>Share a note with a friend who also uses Kancil</li>
+<li>Back up all your notes to one file, and restore them on a new phone</li>
+<li>Light and dark themes</li>
+</ul>
+
+<p><b>Your notes stay yours.</b> Kancil has no account, no ads and no tracking, and it does not use the internet. Every note is saved on your phone as a readable JSON file, and a backup is a plain zip file you can open without Kancil.</p>

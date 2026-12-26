@@ -1,8 +1,36 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
+
+// The release key comes from environment variables (set by the release
+// workflow from the GitHub "release" environment's secrets) or from
+// android/key.properties on your own computer, which git ignores:
+//
+//   storeFile=/home/you/keys/kancil-release.jks
+//   storePassword=...
+//   keyAlias=kancil
+//   keyPassword=...      (optional: the store password is used if missing)
+//
+// With neither, release builds are signed with the debug key, so
+// `flutter run --release` and CI builds keep working without the key.
+val keyProperties =
+    Properties().apply {
+        val file = rootProject.file("key.properties")
+        if (file.exists()) file.inputStream().use { load(it) }
+    }
+
+fun signingValue(
+    environmentName: String,
+    propertyName: String,
+): String? =
+    System.getenv(environmentName)?.takeIf { it.isNotEmpty() }
+        ?: keyProperties.getProperty(propertyName)?.takeIf { it.isNotEmpty() }
+
+val releaseStoreFile = signingValue("KANCIL_KEYSTORE_FILE", "storeFile")
 
 android {
     namespace = "org.kancil.kancil"
@@ -37,12 +65,31 @@ android {
         checkReleaseBuilds = false
     }
 
+    signingConfigs {
+        if (releaseStoreFile != null) {
+            create("release") {
+                val password = signingValue("KANCIL_KEYSTORE_PASSWORD", "storePassword")
+                storeFile = file(releaseStoreFile)
+                storePassword = password
+                keyAlias = signingValue("KANCIL_KEY_ALIAS", "keyAlias")
+                keyPassword = signingValue("KANCIL_KEY_PASSWORD", "keyPassword") ?: password
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig =
+                signingConfigs.getByName(if (releaseStoreFile != null) "release" else "debug")
         }
+    }
+
+    dependenciesInfo {
+        // Leaves out the block of dependency data that only Google can
+        // read. F-Droid refuses APKs that carry it, and it would make
+        // F-Droid's build differ from ours. Play still gets it in the
+        // app bundle.
+        includeInApk = false
     }
 }
 

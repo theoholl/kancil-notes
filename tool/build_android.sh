@@ -25,7 +25,7 @@ if [[ "$source_dir" != "$build_dir" ]]; then
 fi
 
 cd "$build_dir"
-flutter pub get
+flutter pub get --enforce-lockfile
 flutter build "$target" --release
 
 if [[ "$source_dir" != "$build_dir" ]]; then

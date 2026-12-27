@@ -49,9 +49,10 @@ jobs:
           retention-days: 1
 
   # Builds the APK twice, on two machines, in the folder F-Droid builds
-  # in. One uses the usual Flutter install, the other a Flutter clone in
-  # the place F-Droid keeps it, so a difference in where Flutter lives
-  # shows up here rather than on F-Droid.
+  # in. One is set up like our release build, the other like F-Droid's
+  # recipe (Flutter cloned where F-Droid keeps it, Dart packages inside
+  # the build folder), so anything that would make F-Droid's build differ
+  # from ours shows up here rather than on F-Droid.
   android:
     name: Build Android APK (${{ matrix.flutter }})
     needs: check-key
@@ -82,6 +83,9 @@ jobs:
           git clone --quiet --depth 1 --branch "$FLUTTER_VERSION" \
             https://github.com/flutter/flutter.git /home/vagrant/build/srclib/flutter
           echo /home/vagrant/build/srclib/flutter/bin >> "$GITHUB_PATH"
+          # F-Droid's recipe keeps the Dart packages inside the build
+          # folder, so its scanner can check them.
+          echo PUB_CACHE=/home/vagrant/build/org.kancil.kancil/.pub-cache >> "$GITHUB_ENV"
       - uses: actions/download-artifact@v8
         with:
           name: check-key

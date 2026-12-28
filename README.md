@@ -6,10 +6,10 @@ checklists, pictures and tables), and each note is saved as a readable JSON
 file on your device.
 
 <p>
-  <img src="docs/screenshots/pinned.png" width="200" alt="A pinned Wifi password note above the other notes, whose previews show checklist boxes, table rows and bullets">
-  <img src="docs/screenshots/note.png" width="200" alt="A note with text blocks and a checklist">
-  <img src="docs/screenshots/table.png" width="200" alt="A table being edited, with tabs on the row and column of the cell and dashed buttons to add a row or column">
-  <img src="docs/screenshots/search.png" width="200" alt="Searching for palm sugar, with the words marked in three notes">
+  <img src="docs/screenshots/home.png" width="200" alt="The home screen: Kancil's greeting, a To do card with three tasks, a pinned Wifi password note and other notes whose previews show bullets, checklist boxes and table rows">
+  <img src="docs/screenshots/note-editing.png" width="200" alt="Editing a trip note: the cursor in a table cell, with tabs on its row and column, buttons to add a row or column, and a checklist below">
+  <img src="docs/screenshots/search.png" width="200" alt="Searching for batik, with the word marked in two notes and a to-do task">
+  <img src="docs/screenshots/backup.png" width="200" alt="Back up and restore: what goes in the backup, a Save button, the last backup's date, and a button to open a backup file">
 </p>
 
 ## Features
@@ -144,6 +144,9 @@ APK is signed with a throwaway key, so it cannot update a released Kancil.
 CI also builds the APK twice, on two machines with Flutter in different
 places (`tool/build_android.sh`), and fails if the two differ: F-Droid only
 ships our signed APK when its own build matches it byte for byte.
+
+The screenshots above come from the web app with sample notes; see the top
+of `tool/screenshots/take.js` to take them again.
 
 ## Releases
 

@@ -115,6 +115,11 @@ JSON file on your device.
   ticked tasks under the others, to untick one or clear them all (deleting
   and clearing both have undo). Tap the header to fold the card to
   one line, which it remembers. Search finds its tasks too
+- Phones, tablets, landscape and split screen. On a screen wider than a
+  phone, the notes list and the note's sheet keep to a readable width
+  (720 dp) in the middle, with the batik on either side, and the New note
+  button sits by the notes. Kancil doesn't lock its orientation, which
+  Android 16 ignores on large screens anyway
 - Automatic saving, one JSON file per note
 - Back up and restore, from the ⋮ menu next to search (Android only). "Save
   a backup" puts every note, picture and the To do list in one

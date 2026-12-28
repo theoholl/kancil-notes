@@ -1349,6 +1349,47 @@ void checklistTests() {
       );
     });
 
+    testWidgets('while editing, "Add item" adds an item with the cursor', (
+      tester,
+    ) async {
+      final addItem = find.byKey(const Key('checklist-add-item'));
+      await newChecklist(tester);
+      await tester.enterText(checklistFields().first, 'Milk');
+      await tester.pumpAndSettle();
+      expect(addItem, findsOneWidget);
+
+      await tester.tap(addItem);
+      await tester.pumpAndSettle();
+      expect(checklistFields(), findsNWidgets(2));
+      final second = tester.widget<TextField>(checklistFields().at(1));
+      expect(second.focusNode!.hasFocus, isTrue);
+
+      // The new item is still empty, so another tap keeps to it.
+      await tester.tap(addItem);
+      await tester.pumpAndSettle();
+      expect(checklistFields(), findsNWidgets(2));
+      expect(second.focusNode!.hasFocus, isTrue);
+
+      await tester.enterText(checklistFields().at(1), 'Bread');
+      await waitForSave(tester);
+      expect(savedItems(store, store.files.keys.single), [
+        {'text': 'Milk', 'checked': false},
+        {'text': 'Bread', 'checked': false},
+      ]);
+
+      // Reading the note, the row is gone.
+      FocusManager.instance.primaryFocus!.unfocus();
+      await tester.pumpAndSettle();
+      expect(addItem, findsNothing);
+    });
+
+    testWidgets('"Add item" is a button for screen readers', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await newChecklist(tester);
+      expect(find.bySemanticsLabel('Add item'), findsOneWidget);
+      semantics.dispose();
+    });
+
     testWidgets('a new note with an empty checklist is not kept', (
       tester,
     ) async {

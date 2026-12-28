@@ -53,8 +53,9 @@ backup, wherever Android's picker offers, and restore it on a new phone.
 Restoring never deletes anything: a note on both sides keeps the copy changed
 last.
 
-Notes save automatically. Kancil collects no data; see the
-[privacy policy](PRIVACY.md).
+Kancil works on phones, tablets, in landscape and in split screen; on wide
+screens notes keep to a readable width in the middle. Notes save
+automatically. Kancil collects no data; see the [privacy policy](PRIVACY.md).
 
 ## Note format
 
@@ -192,4 +193,12 @@ test/                tests for all of the above
 
 ## License
 
-Kancil is licensed under the [GNU General Public License v3.0](LICENSE).
+Kancil is free software under the [GNU General Public License](LICENSE),
+version 3 or (at your option) any later version (`GPL-3.0-or-later`), as every
+source file's header says. It comes with no warranty.
+
+Flutter and the packages Kancil uses are under BSD-3-Clause, MIT or Apache-2.0
+licenses; the app lists them under ⋮ > About Kancil > View licenses.
+`lib/widgets/reorder/reorderable_list.dart` is a lightly changed copy of
+Flutter's file and stays under Flutter's BSD license (`LICENSE-flutter` beside
+it).

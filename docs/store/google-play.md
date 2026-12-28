@@ -14,6 +14,7 @@ with F-Droid.
 | App icon | `images/icon.png`, 512 x 512 |
 | Feature graphic | still to make, 1024 x 500 |
 | Phone screenshots | still to make: Play needs 2 to 8, no more than twice as tall as wide. The F-Droid screenshots are taller than that |
+| Tablet screenshots | optional: Play shows a tablet section only with 7-inch and 10-inch screenshots. Kancil works on tablets, so these are worth making |
 | App category | Productivity |
 | Contact email | yours (required, shown publicly) |
 | Privacy policy | https://github.com/theoholl/kancil-notes/blob/main/PRIVACY.md |

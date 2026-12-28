@@ -1,3 +1,9 @@
+// Kancil, a free and open source note app.
+// Copyright (C) 2026 The Kancil authors.
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Licensed under the GNU General Public License, version 3 or (at your
+// option) any later version. See LICENSE.
+//
 // Takes the README's screenshots of Kancil in the browser, at the size of
 // a common phone (412 x 892 dp, at 2x).
 //

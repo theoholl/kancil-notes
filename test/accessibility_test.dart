@@ -4,6 +4,7 @@
 // Licensed under the GNU General Public License, version 3 or (at your
 // option) any later version. See LICENSE.
 
+import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kancil/main.dart';
 import 'package:kancil/models/block.dart';
@@ -38,7 +39,12 @@ MemoryNoteStore sampleStore() {
       created: DateTime(2026, 12, 10),
       blocks: [
         TextBlock(text: 'Pack light.'),
-        ChecklistBlock(items: [ChecklistItem(text: 'Train tickets')]),
+        ChecklistBlock(
+          items: [
+            ChecklistItem(text: 'Train tickets'),
+            ChecklistItem(text: 'Sunscreen'),
+          ],
+        ),
         TableBlock(
           rows: [
             ['Day', 'Plan'],
@@ -121,6 +127,30 @@ void main() {
       ),
       findsWidgets,
     );
+    semantics.dispose();
+  });
+
+  testWidgets('checklist grips are not read, but items can still move', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    await tester.pumpWidget(KancilApp(store: sampleStore()));
+    await tester.pumpAndSettle();
+    await openTrip(tester);
+    Set<String> actionsOf(String label) {
+      final node = tester.getSemantics(find.bySemanticsLabel(label));
+      final ids = node.getSemanticsData().customSemanticsActionIds ?? [];
+      return {
+        for (final id in ids) CustomSemanticsAction.getAction(id)!.label!,
+      };
+    }
+
+    expect(actionsOf('Train tickets'), {
+      'Move down',
+      'Move to bottom',
+      'Delete item',
+    });
+    expect(actionsOf('Sunscreen'), {'Move to top', 'Move up', 'Delete item'});
     semantics.dispose();
   });
 }

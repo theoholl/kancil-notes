@@ -9,12 +9,13 @@ import 'dart:async';
 import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart'
-    hide ReorderableList, ReorderableDelayedDragStartListener;
+    hide ReorderableList, ReorderableDragStartListener;
 
 import '../editing/quick_todo.dart';
 import '../models/block.dart';
 import 'blocks/lifted.dart';
 import 'blocks/tap_to_edit.dart';
+import 'reorder/item_grip.dart';
 import 'reorder/reorderable_list.dart';
 import 'undo_bar.dart';
 
@@ -26,7 +27,8 @@ import 'undo_bar.dart';
 /// an empty task removes it. A task left blank goes when the cursor leaves
 /// it.
 ///
-/// Press and hold a task's checkbox to drag it to a new place.
+/// Grab the grip at a task's end to drag it to a new place, or tap the
+/// grip to move it to the top, up, down or to the bottom.
 ///
 /// A ticked task stays a moment, struck through, then fades away; ticking
 /// it off again in that moment keeps it. Swiping a task aside deletes it.
@@ -238,6 +240,25 @@ class _QuickTodoCardState extends State<QuickTodoCard> {
     widget.todo.move(item, before: next, after: at > 0 ? order[at - 1] : null);
   }
 
+  /// Moves [item], one of the [shown] tasks, as [move] says.
+  void _moveBy(List<ChecklistItem> shown, ChecklistItem item, ItemMove move) {
+    final from = shown.indexOf(item);
+    if (from < 0) return;
+    _move(shown, from, movedIndex(move, from, shown.length));
+  }
+
+  Future<void> _askMove(List<ChecklistItem> shown, ChecklistItem item) async {
+    final index = shown.indexOf(item);
+    if (index < 0) return;
+    final move = await showMoveItemSheet(
+      context,
+      text: item.text,
+      index: index,
+      count: shown.length,
+    );
+    if (move != null && mounted) _moveBy(shown, item, move);
+  }
+
   void _delete(ChecklistItem item) {
     _lingering.remove(item)?.cancel();
     _fading.remove(item);
@@ -321,6 +342,9 @@ class _QuickTodoCardState extends State<QuickTodoCard> {
             child: _TaskRow(
               item: item,
               dragIndex: dragIndex,
+              count: shown.length,
+              onMove: (move) => _moveBy(shown, item, move),
+              onAskMove: () => _askMove(shown, item),
               controller: _controller(item),
               focusNode: _focusNode(item),
               onChecked: (checked) => _toggle(item, checked),
@@ -486,6 +510,9 @@ class _TaskRow extends StatelessWidget {
   const _TaskRow({
     required this.item,
     this.dragIndex,
+    required this.count,
+    required this.onMove,
+    required this.onAskMove,
     required this.controller,
     required this.focusNode,
     required this.onChecked,
@@ -496,9 +523,18 @@ class _TaskRow extends StatelessWidget {
 
   final ChecklistItem item;
 
-  /// The task's place in its list, to drag it by its checkbox; null if it
-  /// can't be dragged.
+  /// The task's place in its list, to move it by its grip; null if it
+  /// can't be moved, like a done task.
   final int? dragIndex;
+
+  /// How many tasks can be moved among.
+  final int count;
+
+  /// Moves the task, for screen readers and Switch Access.
+  final ValueChanged<ItemMove> onMove;
+
+  /// Opens the sheet of moves.
+  final VoidCallback onAskMove;
 
   final TextEditingController controller;
   final FocusNode focusNode;
@@ -518,13 +554,26 @@ class _TaskRow extends StatelessWidget {
       color: item.checked ? colors.outline : colors.onSurface,
       decoration: item.checked ? TextDecoration.lineThrough : null,
     );
+    final index = dragIndex;
     // The checkbox is named after its task for screen readers, and carries
-    // the action that deletes it.
-    Widget checkbox = ValueListenableBuilder(
+    // the actions that move and delete it.
+    final checkbox = ValueListenableBuilder(
       valueListenable: controller,
       builder: (context, value, child) => Semantics(
         label: value.text.trim().isEmpty ? 'Empty task' : value.text,
         customSemanticsActions: {
+          if (index != null && index > 0) ...{
+            const CustomSemanticsAction(label: 'Move to top'): () =>
+                onMove(ItemMove.top),
+            const CustomSemanticsAction(label: 'Move up'): () =>
+                onMove(ItemMove.up),
+          },
+          if (index != null && index < count - 1) ...{
+            const CustomSemanticsAction(label: 'Move down'): () =>
+                onMove(ItemMove.down),
+            const CustomSemanticsAction(label: 'Move to bottom'): () =>
+                onMove(ItemMove.bottom),
+          },
           const CustomSemanticsAction(label: 'Delete task'): onDelete,
         },
         child: child,
@@ -534,14 +583,6 @@ class _TaskRow extends StatelessWidget {
         onChanged: (v) => onChecked(v ?? false),
       ),
     );
-    final index = dragIndex;
-    if (index != null) {
-      // Tap to tick; press and hold to drag the task.
-      checkbox = ReorderableDelayedDragStartListener(
-        index: index,
-        child: checkbox,
-      );
-    }
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -565,7 +606,7 @@ class _TaskRow extends StatelessWidget {
                 isDense: true,
                 // 12 above and below line the first line up with the
                 // checkbox, and make a one-line task 48 high.
-                contentPadding: EdgeInsets.fromLTRB(0, 12, 12, 12),
+                contentPadding: EdgeInsets.fromLTRB(0, 12, 4, 12),
               ),
               onChanged: onTextChanged,
               onSubmitted: (_) => onSubmitted(),
@@ -575,6 +616,10 @@ class _TaskRow extends StatelessWidget {
             ),
           ),
         ),
+        if (index != null)
+          ItemGrip(index: index, onTap: onAskMove)
+        else
+          const SizedBox(width: ItemGrip.width),
       ],
     );
   }

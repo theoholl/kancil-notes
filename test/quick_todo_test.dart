@@ -210,7 +210,7 @@ void main() {
     expect(tester.getSize(add).height, greaterThan(before));
   });
 
-  testWidgets('holding a checkbox drags the task to a new place', (
+  testWidgets('grabbing the grip drags the task to a new place', (
     tester,
   ) async {
     final store = storeWithTodo([
@@ -221,9 +221,9 @@ void main() {
     await tester.pumpWidget(KancilApp(store: store));
     await tester.pumpAndSettle();
     final drag = await tester.startGesture(
-      tester.getCenter(checkboxOf('Water plants')),
+      tester.getCenter(find.byKey(const Key('item-grip')).first),
     );
-    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump(const Duration(milliseconds: 200));
     for (var i = 0; i < 10; i++) {
       await drag.moveBy(const Offset(0, 12));
       await tester.pump(const Duration(milliseconds: 16));
@@ -238,7 +238,27 @@ void main() {
       'Feed cat',
       'Call Ibu',
     });
-    expect(tasks.every((t) => !t.$2), isTrue, reason: 'holding must not tick');
+    expect(tasks.every((t) => !t.$2), isTrue, reason: 'dragging must not tick');
+  });
+
+  testWidgets('tapping the grip moves a task to the bottom', (tester) async {
+    final store = storeWithTodo([
+      ('Water plants', false),
+      ('Feed cat', false),
+      ('Call Ibu', false),
+    ]);
+    await tester.pumpWidget(KancilApp(store: store));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('item-grip')).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('move-bottom')));
+    await tester.pumpAndSettle();
+    await waitForSave(tester);
+    expect(savedTasks(store).map((t) => t.$1), [
+      'Feed cat',
+      'Call Ibu',
+      'Water plants',
+    ]);
   });
 
   testWidgets('a swiped task stays inside the card', (tester) async {

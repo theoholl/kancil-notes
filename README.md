@@ -6,16 +6,10 @@ checklists, pictures and tables), and each note is saved as a readable JSON
 file on your device.
 
 <p>
-  <img src="docs/screenshots/notes-list.png" width="200" alt="The list of notes">
   <img src="docs/screenshots/pinned.png" width="200" alt="A pinned Wifi password note above the other notes, whose previews show checklist boxes, table rows and bullets">
   <img src="docs/screenshots/note.png" width="200" alt="A note with text blocks and a checklist">
-  <img src="docs/screenshots/editing-block.png" width="200" alt="Editing a block, with its actions in the title bar">
-  <img src="docs/screenshots/formatting.png" width="200" alt="Bold and italic text, with the formatting bar">
   <img src="docs/screenshots/table.png" width="200" alt="A table being edited, with tabs on the row and column of the cell and dashed buttons to add a row or column">
-  <img src="docs/screenshots/image-viewer.png" width="200" alt="The third of five pictures shown full screen">
   <img src="docs/screenshots/search.png" width="200" alt="Searching for palm sugar, with the words marked in three notes">
-  <img src="docs/screenshots/quick-todo.png" width="200" alt="The To do card under the greeting, with three tasks and a line to add one">
-  <img src="docs/screenshots/backup.png" width="200" alt="Back up and restore: what goes in the backup, a Save button, and a button to open a backup file">
 </p>
 
 ## Features

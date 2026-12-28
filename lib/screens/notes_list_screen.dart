@@ -1,6 +1,8 @@
 // Kancil, a free and open source note app.
 // Copyright (C) 2026 The Kancil authors.
-// Licensed under the GNU General Public License version 3. See LICENSE.
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Licensed under the GNU General Public License, version 3 or (at your
+// option) any later version. See LICENSE.
 
 import 'dart:async';
 import 'dart:math' as math;
@@ -23,6 +25,7 @@ import '../search/note_search.dart';
 import '../widgets/note_preview_text.dart';
 import '../widgets/quick_todo_card.dart';
 import '../widgets/system_bars.dart';
+import 'about.dart';
 import 'backup_screen.dart';
 import 'note_screen.dart';
 import '../mascot/wake_up_transition.dart';
@@ -1154,7 +1157,7 @@ class _TodoBlock extends StatelessWidget {
 }
 
 /// The top row of the greeting: the app's name, the search button and the
-/// ⋮ menu with Back up and restore.
+/// ⋮ menu with Back up and restore, where backups work, and About Kancil.
 class _BlockTop extends StatelessWidget {
   const _BlockTop({this.onSearch, this.onBackup});
 
@@ -1188,12 +1191,12 @@ class _BlockTop extends StatelessWidget {
                 icon: const Icon(Icons.search),
                 onPressed: onSearch,
               ),
-            if (onBackup != null)
-              PopupMenuButton<VoidCallback>(
-                tooltip: 'More options',
-                icon: const Icon(Icons.more_vert),
-                onSelected: (action) => action(),
-                itemBuilder: (context) => [
+            PopupMenuButton<VoidCallback>(
+              tooltip: 'More options',
+              icon: const Icon(Icons.more_vert),
+              onSelected: (action) => action(),
+              itemBuilder: (context) => [
+                if (onBackup != null)
                   PopupMenuItem(
                     value: onBackup,
                     child: const ListTile(
@@ -1202,8 +1205,16 @@ class _BlockTop extends StatelessWidget {
                       title: Text('Back up and restore'),
                     ),
                   ),
-                ],
-              ),
+                PopupMenuItem(
+                  value: () => showKancilAbout(context),
+                  child: const ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: Icon(Icons.info_outline),
+                    title: Text('About Kancil'),
+                  ),
+                ),
+              ],
+            ),
           ],
         ),
       ),

@@ -31,7 +31,11 @@ if [[ "$source_dir" != "$build_dir" ]]; then
 fi
 
 cd "$build_dir"
-flutter pub get
+# Dart packages go inside the build folder, as in F-Droid's recipe (so its
+# scanner can check them). Plugins with native code, such as jni, are
+# compiled from there, and their path ends up in the APK.
+export PUB_CACHE="$build_dir/.pub-cache"
+flutter pub get --enforce-lockfile
 flutter build "$target" --release
 
 if [[ "$source_dir" != "$build_dir" ]]; then

@@ -12,8 +12,8 @@ with F-Droid.
 | Short description | `short_description.txt` |
 | Full description | `full_description.txt` (Play shows the HTML tags `<b>`, `<p>`, `<ul>` and `<li>` as formatting) |
 | App icon | `images/icon.png`, 512 x 512 |
-| Feature graphic | still to make, 1024 x 500 |
-| Phone screenshots | still to make: Play needs 2 to 8, no more than twice as tall as wide. The F-Droid screenshots are taller than that |
+| Feature graphic | `images/featureGraphic.png`, 1024 x 500 |
+| Phone screenshots | `docs/store/play-screenshots/play-1.png` to `play-4.png`, 1080 x 1920 with a caption above each. The F-Droid screenshots are too tall for Play, which allows at most 2:1 |
 | Tablet screenshots | optional: Play shows a tablet section only with 7-inch and 10-inch screenshots. Kancil works on tablets, so these are worth making |
 | App category | Productivity |
 | Contact email | yours (required, shown publicly) |

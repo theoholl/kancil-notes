@@ -49,9 +49,10 @@ jobs:
           retention-days: 1
 
   # Builds the APK twice, on two machines, in the folder F-Droid builds
-  # in. One uses the usual Flutter install, the other a Flutter clone in
-  # the place F-Droid keeps it, so a difference in where Flutter lives
-  # shows up here rather than on F-Droid.
+  # in. One is set up like our release build, the other like F-Droid's
+  # recipe, with Flutter cloned where F-Droid keeps it, so anything that
+  # would make F-Droid's build differ from ours shows up here rather than
+  # on F-Droid.
   android:
     name: Build Android APK (${{ matrix.flutter }})
     needs: check-key

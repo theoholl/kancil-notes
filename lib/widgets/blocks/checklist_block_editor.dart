@@ -24,6 +24,10 @@ import 'tap_to_edit.dart';
 /// items go when the cursor leaves the checklist. Grab the grip at an
 /// item's end to drag the item to a new place. While the checklist is being
 /// edited, swipe an item aside to delete it.
+///
+/// While the checklist is being edited, an "Add item" row shows below the
+/// items, so adding one is plain to see without knowing about Enter. It
+/// folds away when the cursor leaves, so a note being read stays plain.
 class ChecklistBlockEditor extends StatefulWidget {
   const ChecklistBlockEditor({
     super.key,
@@ -138,6 +142,20 @@ class _ChecklistBlockEditorState extends State<ChecklistBlockEditor> {
     return true;
   }
 
+  /// Puts the cursor in a new item at the end of the checklist, or in the
+  /// last item if that is still empty.
+  void _addItem() {
+    var last = _items.last;
+    if (last.text.trim().isNotEmpty) {
+      last = ChecklistItem();
+      _items.add(last);
+      widget.onChanged();
+    }
+    // Rebuilds even without a new item, so the frame that focuses comes.
+    setState(() {});
+    _focus(last, offset: last.text.length);
+  }
+
   /// Deletes [item], offering to undo it.
   void _delete(ChecklistItem item) {
     final index = _items.indexOf(item);
@@ -216,69 +234,133 @@ class _ChecklistBlockEditorState extends State<ChecklistBlockEditor> {
   Widget _list(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
-      child: ReorderableList(
-        shrinkWrap: true,
-        physics: const NeverScrollableScrollPhysics(),
-        itemCount: _items.length,
-        onReorderItem: (from, to) {
-          setState(() => widget.block.moveItem(from, to));
-          widget.onChanged();
-        },
-        proxyDecorator: (child, index, animation) => AnimatedBuilder(
-          animation: animation,
-          builder: (context, child) => DecoratedBox(
-            decoration: liftedDecoration(
-              context,
-              Curves.easeOut.transform(animation.value),
-            ),
-            child: child,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _itemList(context),
+          // Folds away when the cursor leaves the checklist.
+          AnimatedSize(
+            duration: const Duration(milliseconds: 150),
+            curve: Curves.easeOut,
+            alignment: Alignment.topCenter,
+            child: _editing
+                ? _AddItemRow(onTap: _addItem)
+                : const SizedBox(width: double.infinity),
           ),
-          child: Material(type: MaterialType.transparency, child: child),
+        ],
+      ),
+    );
+  }
+
+  Widget _itemList(BuildContext context) {
+    return ReorderableList(
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      itemCount: _items.length,
+      onReorderItem: (from, to) {
+        setState(() => widget.block.moveItem(from, to));
+        widget.onChanged();
+      },
+      proxyDecorator: (child, index, animation) => AnimatedBuilder(
+        animation: animation,
+        builder: (context, child) => DecoratedBox(
+          decoration: liftedDecoration(
+            context,
+            Curves.easeOut.transform(animation.value),
+          ),
+          child: child,
         ),
-        itemBuilder: (context, i) {
-          final item = _items[i];
-          return ClipRRect(
+        child: Material(type: MaterialType.transparency, child: child),
+      ),
+      itemBuilder: (context, i) {
+        final item = _items[i];
+        return ClipRRect(
+          key: ValueKey(item.id),
+          // A swiped item stays inside the block.
+          borderRadius: BorderRadius.circular(12),
+          child: Dismissible(
             key: ValueKey(item.id),
-            // A swiped item stays inside the block.
-            borderRadius: BorderRadius.circular(12),
-            child: Dismissible(
-              key: ValueKey(item.id),
-              // Only while the checklist is being edited, so a note being
-              // read or scrolled through can't lose an item.
-              direction: _editing
-                  ? DismissDirection.horizontal
-                  : DismissDirection.none,
-              onDismissed: (_) => _delete(item),
-              background: swipeToDeleteBackground(
-                context,
-                Alignment.centerLeft,
-              ),
-              secondaryBackground: swipeToDeleteBackground(
-                context,
-                Alignment.centerRight,
-              ),
-              child: _ItemRow(
-                index: i,
-                count: _items.length,
-                editing: _editing,
-                item: item,
-                controller: _controller(item),
-                focusNode: _focusNode(item),
-                onChecked: (value) {
-                  setState(() => item.checked = value);
-                  widget.onChanged();
-                },
-                onChanged: (value) {
-                  item.text = value;
-                  widget.onChanged();
-                },
-                onSubmitted: () => _onSubmitted(item),
-                onDelete: () => _delete(item),
-                onMove: (move) => _move(item, move),
-              ),
+            // Only while the checklist is being edited, so a note being
+            // read or scrolled through can't lose an item.
+            direction: _editing
+                ? DismissDirection.horizontal
+                : DismissDirection.none,
+            onDismissed: (_) => _delete(item),
+            background: swipeToDeleteBackground(context, Alignment.centerLeft),
+            secondaryBackground: swipeToDeleteBackground(
+              context,
+              Alignment.centerRight,
             ),
-          );
-        },
+            child: _ItemRow(
+              index: i,
+              count: _items.length,
+              editing: _editing,
+              item: item,
+              controller: _controller(item),
+              focusNode: _focusNode(item),
+              onChecked: (value) {
+                setState(() => item.checked = value);
+                widget.onChanged();
+              },
+              onChanged: (value) {
+                item.text = value;
+                widget.onChanged();
+              },
+              onSubmitted: () => _onSubmitted(item),
+              onDelete: () => _delete(item),
+              onMove: (move) => _move(item, move),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Adds an item at the end of the checklist. Shown while it is edited.
+class _AddItemRow extends StatelessWidget {
+  const _AddItemRow({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    // Tapping it must not count as tapping outside the item being edited,
+    // or the cursor would leave the checklist and the row fold away.
+    return TextFieldTapRegion(
+      child: Semantics(
+        button: true,
+        label: 'Add item',
+        excludeSemantics: true,
+        child: InkWell(
+          key: const Key('checklist-add-item'),
+          // Leaves the cursor where it is until the new item takes it.
+          canRequestFocus: false,
+          borderRadius: BorderRadius.circular(12),
+          onTap: onTap,
+          child: Row(
+            children: [
+              // As wide as a checkbox, so it lines up with those above.
+              SizedBox(
+                width:
+                    kMinInteractiveDimension +
+                    theme.visualDensity.baseSizeAdjustment.dx,
+                height: kMinInteractiveDimension,
+                child: Icon(Icons.add, color: colors.primary),
+              ),
+              Expanded(
+                child: Text(
+                  'Add item',
+                  style: theme.textTheme.bodyLarge?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

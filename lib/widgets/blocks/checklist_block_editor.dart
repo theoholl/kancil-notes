@@ -7,9 +7,10 @@
 import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart'
-    hide ReorderableList, ReorderableDelayedDragStartListener;
+    hide ReorderableList, ReorderableDragStartListener;
 
 import '../../models/block.dart';
+import '../reorder/item_grip.dart';
 import '../reorder/reorderable_list.dart';
 import '../undo_bar.dart';
 import 'lifted.dart';
@@ -20,9 +21,9 @@ import 'tap_to_edit.dart';
 ///
 /// Enter adds an item below (taking any text after the cursor with it), and
 /// Backspace on an empty item removes it and moves to the item above. Empty
-/// items go when the cursor leaves the checklist. Press and hold an item's
-/// checkbox to drag the item to a new place, and, while the checklist is
-/// being edited, swipe an item aside to delete it.
+/// items go when the cursor leaves the checklist. Grab the grip at an
+/// item's end to drag the item to a new place. While the checklist is being
+/// edited, swipe an item aside to delete it.
 ///
 /// While the checklist is being edited, an "Add item" row shows below the
 /// items, so adding one is plain to see without knowing about Enter. It
@@ -191,6 +192,16 @@ class _ChecklistBlockEditorState extends State<ChecklistBlockEditor> {
     );
   }
 
+  /// Moves [item] as [move] says, for a screen reader's action.
+  void _move(ChecklistItem item, ItemMove move) {
+    final from = _items.indexOf(item);
+    if (from < 0) return;
+    final to = movedIndex(move, from, _items.length);
+    if (to == from) return;
+    setState(() => widget.block.moveItem(from, to));
+    widget.onChanged();
+  }
+
   /// Removes the empty items, keeping one if all are empty, since a
   /// checklist always has an item.
   void _removeEmptyItems() {
@@ -282,6 +293,8 @@ class _ChecklistBlockEditorState extends State<ChecklistBlockEditor> {
             ),
             child: _ItemRow(
               index: i,
+              count: _items.length,
+              editing: _editing,
               item: item,
               controller: _controller(item),
               focusNode: _focusNode(item),
@@ -295,6 +308,7 @@ class _ChecklistBlockEditorState extends State<ChecklistBlockEditor> {
               },
               onSubmitted: () => _onSubmitted(item),
               onDelete: () => _delete(item),
+              onMove: (move) => _move(item, move),
             ),
           ),
         );
@@ -355,6 +369,8 @@ class _AddItemRow extends StatelessWidget {
 class _ItemRow extends StatelessWidget {
   const _ItemRow({
     required this.index,
+    required this.count,
+    required this.editing,
     required this.item,
     required this.controller,
     required this.focusNode,
@@ -362,9 +378,16 @@ class _ItemRow extends StatelessWidget {
     required this.onChanged,
     required this.onSubmitted,
     required this.onDelete,
+    required this.onMove,
   });
 
   final int index;
+
+  /// How many items the checklist has.
+  final int count;
+
+  /// Whether the checklist is being edited; its grips stand out.
+  final bool editing;
   final ChecklistItem item;
   final TextEditingController controller;
   final FocusNode focusNode;
@@ -376,6 +399,9 @@ class _ItemRow extends StatelessWidget {
   /// Access need a named action instead.
   final VoidCallback onDelete;
 
+  /// Moves the item, for screen readers and Switch Access.
+  final ValueChanged<ItemMove> onMove;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -383,23 +409,31 @@ class _ItemRow extends StatelessWidget {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Tap to tick; press and hold to drag the item.
-        ReorderableDelayedDragStartListener(
-          index: index,
-          // Names the item it ticks, for screen readers.
-          child: ValueListenableBuilder(
-            valueListenable: controller,
-            builder: (context, value, child) => Semantics(
-              label: value.text.trim().isEmpty ? 'Empty item' : value.text,
-              customSemanticsActions: {
-                const CustomSemanticsAction(label: 'Delete item'): onDelete,
+        // Names the item it ticks, for screen readers.
+        ValueListenableBuilder(
+          valueListenable: controller,
+          builder: (context, value, child) => Semantics(
+            label: value.text.trim().isEmpty ? 'Empty item' : value.text,
+            customSemanticsActions: {
+              if (index > 0) ...{
+                const CustomSemanticsAction(label: 'Move to top'): () =>
+                    onMove(ItemMove.top),
+                const CustomSemanticsAction(label: 'Move up'): () =>
+                    onMove(ItemMove.up),
               },
-              child: child,
-            ),
-            child: Checkbox(
-              value: item.checked,
-              onChanged: (value) => onChecked(value ?? false),
-            ),
+              if (index < count - 1) ...{
+                const CustomSemanticsAction(label: 'Move down'): () =>
+                    onMove(ItemMove.down),
+                const CustomSemanticsAction(label: 'Move to bottom'): () =>
+                    onMove(ItemMove.bottom),
+              },
+              const CustomSemanticsAction(label: 'Delete item'): onDelete,
+            },
+            child: child,
+          ),
+          child: Checkbox(
+            value: item.checked,
+            onChanged: (value) => onChecked(value ?? false),
           ),
         ),
         Expanded(
@@ -424,7 +458,7 @@ class _ItemRow extends StatelessWidget {
                 hintText: 'List item',
                 border: InputBorder.none,
                 isDense: true,
-                contentPadding: EdgeInsets.fromLTRB(0, 12, 12, 12),
+                contentPadding: EdgeInsets.fromLTRB(0, 12, 4, 12),
               ),
               onChanged: onChanged,
               onSubmitted: (_) => onSubmitted(),
@@ -433,6 +467,7 @@ class _ItemRow extends StatelessWidget {
             ),
           ),
         ),
+        ItemGrip(index: index, emphasized: editing),
       ],
     );
   }

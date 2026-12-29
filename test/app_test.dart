@@ -1246,7 +1246,7 @@ void checklistTests() {
       expect(field.style!.decoration, TextDecoration.lineThrough);
     });
 
-    testWidgets('holding a checkbox drags the item to a new place', (
+    testWidgets('grabbing the grip drags the item to a new place', (
       tester,
     ) async {
       store = MemoryNoteStore();
@@ -1271,9 +1271,10 @@ void checklistTests() {
       await tester.pumpAndSettle();
 
       final drag = await tester.startGesture(
-        tester.getCenter(find.byType(Checkbox).first),
+        tester.getCenter(find.byKey(const Key('item-grip')).first),
       );
-      await tester.pump(const Duration(milliseconds: 600));
+      // A short hold, well under a long press.
+      await tester.pump(const Duration(milliseconds: 200));
       for (var i = 0; i < 10; i++) {
         await drag.moveBy(const Offset(0, 12));
         await tester.pump(const Duration(milliseconds: 16));
@@ -1287,8 +1288,43 @@ void checklistTests() {
       expect(
         savedItems(store, 'c1').every((i) => i['checked'] == false),
         isTrue,
-        reason: 'holding the checkbox must not tick it',
+        reason: 'dragging must not tick an item',
       );
+    });
+
+    testWidgets('holding a checkbox no longer drags its item', (tester) async {
+      store = MemoryNoteStore();
+      await store.save(
+        Note(
+          id: 'c1',
+          title: 'Shop',
+          blocks: [
+            ChecklistBlock(
+              items: [
+                ChecklistItem(text: 'Milk'),
+                ChecklistItem(text: 'Bread'),
+              ],
+            ),
+          ],
+        ),
+      );
+      await tester.pumpWidget(KancilApp(store: store));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Shop'));
+      await tester.pumpAndSettle();
+
+      final drag = await tester.startGesture(
+        tester.getCenter(find.byType(Checkbox).first),
+      );
+      await tester.pump(const Duration(milliseconds: 600));
+      for (var i = 0; i < 10; i++) {
+        await drag.moveBy(const Offset(0, 12));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await drag.up();
+      await tester.pumpAndSettle();
+      await waitForSave(tester);
+      expect(savedItems(store, 'c1').map((i) => i['text']), ['Milk', 'Bread']);
     });
 
     testWidgets('while editing, swiping an item deletes it, with undo', (

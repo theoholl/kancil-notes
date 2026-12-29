@@ -4,12 +4,10 @@
 // Licensed under the GNU General Public License, version 3 or (at your
 // option) any later version. See LICENSE.
 
-import 'package:flutter/gestures.dart';
-import 'package:material_ui/material_ui.dart'
-    hide ReorderableDragStartListener, ReorderableDelayedDragStartListener;
+import 'package:material_ui/material_ui.dart';
 
 import '../../models/block.dart';
-import '../reorder/reorderable_list.dart';
+import '../reorder/item_grip.dart';
 import 'checklist_block_editor.dart';
 import 'image_block_view.dart';
 import 'note_editing_scope.dart';
@@ -67,7 +65,7 @@ class BlockTile extends StatelessWidget {
   /// How long the handle must be held before the block lifts. Short, so
   /// dragging feels direct, but long enough that a scroll which starts on
   /// the handle still scrolls.
-  static const dragDelay = Duration(milliseconds: 150);
+  static const dragDelay = quickDragDelay;
 
   @override
   Widget build(BuildContext context) {
@@ -167,25 +165,6 @@ class BlockTile extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
-}
-
-/// Starts dragging a block after the handle is held for
-/// [BlockTile.dragDelay], rather than a full long press.
-class QuickDragStartListener extends ReorderableDragStartListener {
-  const QuickDragStartListener({
-    super.key,
-    required super.child,
-    required super.index,
-    super.enabled,
-  });
-
-  @override
-  MultiDragGestureRecognizer createRecognizer() {
-    return DelayedMultiDragGestureRecognizer(
-      delay: BlockTile.dragDelay,
-      debugOwner: this,
     );
   }
 }

@@ -1,6 +1,8 @@
 // Kancil, a free and open source note app.
 // Copyright (C) 2026 The Kancil authors.
-// Licensed under the GNU General Public License version 3. See LICENSE.
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Licensed under the GNU General Public License, version 3 or (at your
+// option) any later version. See LICENSE.
 
 import 'dart:async';
 import 'dart:math' as math;
@@ -22,7 +24,9 @@ import '../mascot/sniffing_kancil.dart';
 import '../search/note_search.dart';
 import '../widgets/note_preview_text.dart';
 import '../widgets/quick_todo_card.dart';
+import '../widgets/readable_width.dart';
 import '../widgets/system_bars.dart';
+import 'about.dart';
 import 'backup_screen.dart';
 import 'note_screen.dart';
 import '../mascot/wake_up_transition.dart';
@@ -562,10 +566,31 @@ class _NotesListScreenState extends State<NotesListScreen>
       rows.add(i);
     }
     if (moveFrom >= 0 && moveFrom + 1 >= notes.length) rows.add(-1);
+    return LayoutBuilder(
+      builder: (context, constraints) => _listView(
+        notes,
+        rows,
+        readableSide(constraints.maxWidth),
+        hideMascot,
+      ),
+    );
+  }
+
+  /// The list's [rows], with [side] room left on each side so that it
+  /// isn't too wide.
+  Widget _listView(
+    List<Note> notes,
+    List<Object> rows,
+    double side,
+    bool hideMascot,
+  ) {
+    final move = _move;
     return ListView.builder(
       padding: EdgeInsets.only(
         top: MediaQuery.paddingOf(context).top,
         bottom: 96,
+        left: side,
+        right: side,
       ),
       // The greeting with the to-do list comes first, then the labels and
       // one tile per note.
@@ -880,8 +905,8 @@ class _NotesListScreenState extends State<NotesListScreen>
     final String state;
     if (searchTerms(query).isEmpty) {
       state = 'search-all';
-      child = ListView.builder(
-        padding: const EdgeInsets.only(top: 8, bottom: 32),
+      child = _ReadableList(
+        top: 8,
         itemCount: shown.length,
         itemBuilder: (context, i) => _NoteTile(
           key: ValueKey(shown[i].id),
@@ -896,8 +921,7 @@ class _NotesListScreenState extends State<NotesListScreen>
         child = _NoMatches(query: query.trim());
       } else {
         state = 'search-hits';
-        child = ListView.builder(
-          padding: const EdgeInsets.only(bottom: 32),
+        child = _ReadableList(
           itemCount: hits.length + 1,
           itemBuilder: (context, i) {
             if (i == 0) return _HitCount(count: hits.length);
@@ -961,6 +985,7 @@ class _NotesListScreenState extends State<NotesListScreen>
           ),
         ],
       ),
+      floatingActionButtonLocation: const ReadableEndFloatFabLocation(),
       floatingActionButton: _searching
           ? null
           : FloatingActionButton.extended(
@@ -1154,7 +1179,7 @@ class _TodoBlock extends StatelessWidget {
 }
 
 /// The top row of the greeting: the app's name, the search button and the
-/// ⋮ menu with Back up and restore.
+/// ⋮ menu with Back up and restore, where backups work, and About Kancil.
 class _BlockTop extends StatelessWidget {
   const _BlockTop({this.onSearch, this.onBackup});
 
@@ -1188,12 +1213,12 @@ class _BlockTop extends StatelessWidget {
                 icon: const Icon(Icons.search),
                 onPressed: onSearch,
               ),
-            if (onBackup != null)
-              PopupMenuButton<VoidCallback>(
-                tooltip: 'More options',
-                icon: const Icon(Icons.more_vert),
-                onSelected: (action) => action(),
-                itemBuilder: (context) => [
+            PopupMenuButton<VoidCallback>(
+              tooltip: 'More options',
+              icon: const Icon(Icons.more_vert),
+              onSelected: (action) => action(),
+              itemBuilder: (context) => [
+                if (onBackup != null)
                   PopupMenuItem(
                     value: onBackup,
                     child: const ListTile(
@@ -1202,8 +1227,16 @@ class _BlockTop extends StatelessWidget {
                       title: Text('Back up and restore'),
                     ),
                   ),
-                ],
-              ),
+                PopupMenuItem(
+                  value: () => showKancilAbout(context),
+                  child: const ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: Icon(Icons.info_outline),
+                    title: Text('About Kancil'),
+                  ),
+                ),
+              ],
+            ),
           ],
         ),
       ),
@@ -1436,47 +1469,80 @@ class _EmptyState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return CustomScrollView(
-      slivers: [
-        if (top != null)
-          SliverPadding(
-            padding: EdgeInsets.only(
-              top: 4 + MediaQuery.paddingOf(context).top,
-            ),
-            sliver: SliverToBoxAdapter(child: top),
-          ),
-        SliverFillRemaining(
-          hasScrollBody: false,
-          child: Center(
-            child: Padding(
-              padding: const EdgeInsets.all(32),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Opacity(
-                    key: mascotKey,
-                    opacity: hideMascot ? 0 : 1,
-                    child: const KancilMascot(
-                      width: 220,
-                      pose: KancilPose.resting,
-                    ),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final side = readableSide(constraints.maxWidth);
+        return CustomScrollView(
+          slivers: [
+            if (top != null)
+              SliverPadding(
+                padding: EdgeInsets.only(
+                  top: 4 + MediaQuery.paddingOf(context).top,
+                  left: side,
+                  right: side,
+                ),
+                sliver: SliverToBoxAdapter(child: top),
+              ),
+            SliverFillRemaining(
+              hasScrollBody: false,
+              child: Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(32),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Opacity(
+                        key: mascotKey,
+                        opacity: hideMascot ? 0 : 1,
+                        child: const KancilMascot(
+                          width: 220,
+                          pose: KancilPose.resting,
+                        ),
+                      ),
+                      const SizedBox(height: 24),
+                      Text('No notes yet', style: theme.textTheme.titleLarge),
+                      const SizedBox(height: 8),
+                      Text(
+                        'Tap “New note” to write your first one.',
+                        style: theme.textTheme.bodyMedium,
+                        textAlign: TextAlign.center,
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 24),
-                  Text('No notes yet', style: theme.textTheme.titleLarge),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Tap “New note” to write your first one.',
-                    style: theme.textTheme.bodyMedium,
-                    textAlign: TextAlign.center,
-                  ),
-                ],
+                ),
               ),
             ),
-          ),
-        ),
-      ],
+          ],
+        );
+      },
     );
   }
+}
+
+/// A list of found notes, kept to a readable width in the middle of a wide
+/// screen.
+class _ReadableList extends StatelessWidget {
+  const _ReadableList({
+    this.top = 0,
+    required this.itemCount,
+    required this.itemBuilder,
+  });
+
+  final double top;
+  final int itemCount;
+  final NullableIndexedWidgetBuilder itemBuilder;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final side = readableSide(constraints.maxWidth);
+      return ListView.builder(
+        padding: EdgeInsets.fromLTRB(side, top, side, 32),
+        itemCount: itemCount,
+        itemBuilder: itemBuilder,
+      );
+    },
+  );
 }
 
 const _months = [

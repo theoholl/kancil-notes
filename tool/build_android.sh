@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+# Kancil, a free and open source note app.
+# Copyright (C) 2026 The Kancil authors.
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Licensed under the GNU General Public License, version 3 or (at your
+# option) any later version. See LICENSE.
+#
 # Builds Kancil's release APK, or app bundle, in the same folder F-Droid's
 # build server uses, so the paths Flutter writes into the APK match and
 # F-Droid's build comes out byte for byte the same as ours.

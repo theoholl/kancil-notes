@@ -1,4 +1,4 @@
-<!-- Kancil app icon: an origami mouse-deer head. Part of Kancil, GPL-3.0. -->
+<!-- Kancil app icon: an origami mouse-deer head. Part of Kancil, GPL-3.0-or-later. -->
 <!-- Foreground of the Android adaptive icon. The head stays inside the 66 dp
      safe circle in the middle of the 108 dp layer, so no launcher shape cuts
      the ears. -->

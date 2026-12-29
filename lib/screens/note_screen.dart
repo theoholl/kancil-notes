@@ -1,6 +1,8 @@
 // Kancil, a free and open source note app.
 // Copyright (C) 2026 The Kancil authors.
-// Licensed under the GNU General Public License version 3. See LICENSE.
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Licensed under the GNU General Public License, version 3 or (at your
+// option) any later version. See LICENSE.
 
 import 'dart:async';
 
@@ -10,6 +12,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:material_ui/material_ui.dart'
     hide ReorderableList, SliverReorderableList;
 
+import '../widgets/readable_width.dart';
 import '../widgets/reorder/reorderable_list.dart';
 
 import '../editing/note_editor.dart';
@@ -564,17 +567,29 @@ class _NoteScreenState extends State<NoteScreen> {
               Expanded(
                 // The note is one sheet of paper, like the note tiles on
                 // the home screen, with the batik showing at its edges.
-                child: Container(
-                  key: const Key('note-sheet'),
-                  margin: const EdgeInsets.fromLTRB(8, 4, 8, 0),
-                  clipBehavior: Clip.antiAlias,
-                  decoration: BoxDecoration(
-                    color: colors.surfaceContainerLowest,
-                    borderRadius: const BorderRadius.vertical(
-                      top: Radius.circular(24),
-                    ),
+                // On a wide screen it keeps to a readable width in the
+                // middle, and in landscape it keeps clear of a camera cutout
+                // at the side.
+                child: SafeArea(
+                  top: false,
+                  bottom: false,
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final side = 8 + readableSide(constraints.maxWidth - 16);
+                      return Container(
+                        key: const Key('note-sheet'),
+                        margin: EdgeInsets.fromLTRB(side, 4, side, 0),
+                        clipBehavior: Clip.antiAlias,
+                        decoration: BoxDecoration(
+                          color: colors.surfaceContainerLowest,
+                          borderRadius: const BorderRadius.vertical(
+                            top: Radius.circular(24),
+                          ),
+                        ),
+                        child: _blockList(theme, blocks),
+                      );
+                    },
                   ),
-                  child: _blockList(theme, blocks),
                 ),
               ),
               // Sits right above the keyboard while a text block is edited.

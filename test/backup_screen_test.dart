@@ -1,3 +1,9 @@
+// Kancil, a free and open source note app.
+// Copyright (C) 2026 The Kancil authors.
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Licensed under the GNU General Public License, version 3 or (at your
+// option) any later version. See LICENSE.
+
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -100,12 +106,35 @@ void main() {
     expect(find.byType(BackupScreen), findsNothing);
   });
 
-  testWidgets('there is no ⋮ menu where backups are not supported', (
+  testWidgets('the ⋮ menu has no backups where they are not supported', (
     tester,
   ) async {
     await tester.pumpWidget(KancilApp(store: await fullPhone()));
     await tester.pumpAndSettle();
-    expect(find.byTooltip('More options'), findsNothing);
+    await tester.tap(find.byTooltip('More options'));
+    await tester.pumpAndSettle();
+    expect(find.text('Back up and restore'), findsNothing);
+    expect(find.text('About Kancil'), findsOneWidget);
+  });
+
+  testWidgets('About Kancil shows the license notice and the licenses', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      KancilApp(store: MemoryNoteStore(), backup: FakeBackupPlatform()),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('More options'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('About Kancil'));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('GNU General Public License'), findsOneWidget);
+    expect(find.textContaining('NO WARRANTY'), findsOneWidget);
+
+    await tester.tap(find.text('View licenses'));
+    await tester.pumpAndSettle();
+    expect(find.byType(LicensePage), findsOneWidget);
   });
 
   testWidgets('an empty home screen has the menu, and nothing more', (

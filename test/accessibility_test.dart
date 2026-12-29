@@ -151,6 +151,22 @@ void main() {
       'Delete item',
     });
     expect(actionsOf('Sunscreen'), {'Move to top', 'Move up', 'Delete item'});
+
+    // Doing Move up puts Sunscreen first.
+    final node = tester.getSemantics(find.bySemanticsLabel('Sunscreen'));
+    final moveUp = node.getSemanticsData().customSemanticsActionIds!.firstWhere(
+      (id) => CustomSemanticsAction.getAction(id)!.label == 'Move up',
+    );
+    tester
+        .renderObject(find.text('Sunscreen'))
+        .owner!
+        .semanticsOwner!
+        .performAction(node.id, SemanticsAction.customAction, moveUp);
+    await tester.pumpAndSettle();
+    expect(
+      tester.getTopLeft(find.text('Sunscreen')).dy,
+      lessThan(tester.getTopLeft(find.text('Train tickets')).dy),
+    );
     semantics.dispose();
   });
 }

@@ -38,23 +38,15 @@ class QuickDragStartListener extends ReorderableDragStartListener {
 }
 
 /// The grip at the trailing edge of a checklist item: grab it to drag the
-/// item to a new place, or tap it for a sheet of moves.
+/// item to a new place.
 ///
 /// It sits at the other end of the row from the checkbox, so ticking and
 /// moving never get mixed up.
 class ItemGrip extends StatelessWidget {
-  const ItemGrip({
-    super.key,
-    required this.index,
-    required this.onTap,
-    this.emphasized = false,
-  });
+  const ItemGrip({super.key, required this.index, this.emphasized = false});
 
   /// The item's place in its [ReorderableList].
   final int index;
-
-  /// Opens the sheet of moves.
-  final VoidCallback onTap;
 
   /// Whether the grip stands out, as it does while its list is edited.
   final bool emphasized;
@@ -73,20 +65,16 @@ class ItemGrip extends StatelessWidget {
       child: ExcludeSemantics(
         child: MouseRegion(
           cursor: SystemMouseCursors.grab,
-          child: GestureDetector(
+          child: SizedBox(
             key: const Key('item-grip'),
-            behavior: HitTestBehavior.opaque,
-            onTap: onTap,
-            child: SizedBox(
-              width: width,
-              height: 48,
-              child: Icon(
-                Icons.drag_handle,
-                size: 20,
-                color: emphasized
-                    ? colors.onSurfaceVariant
-                    : colors.outlineVariant,
-              ),
+            width: width,
+            height: 48,
+            child: Icon(
+              Icons.drag_handle,
+              size: 20,
+              color: emphasized
+                  ? colors.onSurfaceVariant
+                  : colors.outlineVariant,
             ),
           ),
         ),
@@ -95,7 +83,7 @@ class ItemGrip extends StatelessWidget {
   }
 }
 
-/// Where to move an item, from the sheet [showMoveItemSheet] opens.
+/// Where a screen reader's action moves an item.
 enum ItemMove { top, up, down, bottom }
 
 /// The place item [from] goes to after [move], in a list of [count].
@@ -105,75 +93,3 @@ int movedIndex(ItemMove move, int from, int count) => switch (move) {
   ItemMove.down => (from + 1).clamp(0, count - 1),
   ItemMove.bottom => count - 1,
 };
-
-/// Asks where to move item [index] of [count], titled with the item's
-/// [text]. Moves that would leave it where it is are left out.
-Future<ItemMove?> showMoveItemSheet(
-  BuildContext context, {
-  required String text,
-  required int index,
-  required int count,
-}) {
-  final first = index == 0;
-  final last = index == count - 1;
-  return showModalBottomSheet<ItemMove>(
-    context: context,
-    showDragHandle: true,
-    builder: (context) {
-      final theme = Theme.of(context);
-      Widget button(ItemMove move, IconData icon, String label, bool can) =>
-          Expanded(
-            child: FilledButton.tonalIcon(
-              key: Key('move-${move.name}'),
-              onPressed: can ? () => Navigator.pop(context, move) : null,
-              icon: Icon(icon, size: 18),
-              label: Text(label, maxLines: 1, softWrap: false),
-              style: FilledButton.styleFrom(
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                minimumSize: const Size(0, 48),
-              ),
-            ),
-          );
-      return SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(8, 0, 8, 16),
-                child: Text(
-                  text.trim().isEmpty ? 'Empty item' : text.trim(),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.titleMedium,
-                ),
-              ),
-              Row(
-                spacing: 8,
-                children: [
-                  button(ItemMove.top, Icons.vertical_align_top, 'Top', !first),
-                  button(ItemMove.up, Icons.arrow_upward, 'Up', !first),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Row(
-                spacing: 8,
-                children: [
-                  button(ItemMove.down, Icons.arrow_downward, 'Down', !last),
-                  button(
-                    ItemMove.bottom,
-                    Icons.vertical_align_bottom,
-                    'Bottom',
-                    !last,
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      );
-    },
-  );
-}

@@ -241,26 +241,6 @@ void main() {
     expect(tasks.every((t) => !t.$2), isTrue, reason: 'dragging must not tick');
   });
 
-  testWidgets('tapping the grip moves a task to the bottom', (tester) async {
-    final store = storeWithTodo([
-      ('Water plants', false),
-      ('Feed cat', false),
-      ('Call Ibu', false),
-    ]);
-    await tester.pumpWidget(KancilApp(store: store));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('item-grip')).first);
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('move-bottom')));
-    await tester.pumpAndSettle();
-    await waitForSave(tester);
-    expect(savedTasks(store).map((t) => t.$1), [
-      'Feed cat',
-      'Call Ibu',
-      'Water plants',
-    ]);
-  });
-
   testWidgets('a swiped task stays inside the card', (tester) async {
     await tester.pumpWidget(
       KancilApp(store: storeWithTodo([('Water plants', false)])),

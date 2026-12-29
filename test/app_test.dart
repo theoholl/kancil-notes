@@ -1327,48 +1327,6 @@ void checklistTests() {
       expect(savedItems(store, 'c1').map((i) => i['text']), ['Milk', 'Bread']);
     });
 
-    testWidgets('tapping the grip offers moves, such as to the top', (
-      tester,
-    ) async {
-      store = MemoryNoteStore();
-      await store.save(
-        Note(
-          id: 'c1',
-          title: 'Shop',
-          blocks: [
-            ChecklistBlock(
-              items: [
-                ChecklistItem(text: 'Milk'),
-                ChecklistItem(text: 'Bread'),
-                ChecklistItem(text: 'Tempeh'),
-              ],
-            ),
-          ],
-        ),
-      );
-      await tester.pumpWidget(KancilApp(store: store));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Shop'));
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.byKey(const Key('item-grip')).at(2));
-      await tester.pumpAndSettle();
-      // The sheet names the item, and Tempeh is already at the bottom.
-      expect(find.text('Tempeh'), findsNWidgets(2));
-      final down = tester.widget<ButtonStyleButton>(
-        find.byKey(const Key('move-down')),
-      );
-      expect(down.onPressed, isNull);
-      await tester.tap(find.byKey(const Key('move-top')));
-      await tester.pumpAndSettle();
-      await waitForSave(tester);
-      expect(savedItems(store, 'c1').map((i) => i['text']), [
-        'Tempeh',
-        'Milk',
-        'Bread',
-      ]);
-    });
-
     testWidgets('while editing, swiping an item deletes it, with undo', (
       tester,
     ) async {

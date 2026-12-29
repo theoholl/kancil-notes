@@ -27,8 +27,7 @@ import 'undo_bar.dart';
 /// an empty task removes it. A task left blank goes when the cursor leaves
 /// it.
 ///
-/// Grab the grip at a task's end to drag it to a new place, or tap the
-/// grip to move it to the top, up, down or to the bottom.
+/// Grab the grip at a task's end to drag it to a new place.
 ///
 /// A ticked task stays a moment, struck through, then fades away; ticking
 /// it off again in that moment keeps it. Swiping a task aside deletes it.
@@ -240,23 +239,12 @@ class _QuickTodoCardState extends State<QuickTodoCard> {
     widget.todo.move(item, before: next, after: at > 0 ? order[at - 1] : null);
   }
 
-  /// Moves [item], one of the [shown] tasks, as [move] says.
+  /// Moves [item], one of the [shown] tasks, as a screen reader's [move]
+  /// action says.
   void _moveBy(List<ChecklistItem> shown, ChecklistItem item, ItemMove move) {
     final from = shown.indexOf(item);
     if (from < 0) return;
     _move(shown, from, movedIndex(move, from, shown.length));
-  }
-
-  Future<void> _askMove(List<ChecklistItem> shown, ChecklistItem item) async {
-    final index = shown.indexOf(item);
-    if (index < 0) return;
-    final move = await showMoveItemSheet(
-      context,
-      text: item.text,
-      index: index,
-      count: shown.length,
-    );
-    if (move != null && mounted) _moveBy(shown, item, move);
   }
 
   void _delete(ChecklistItem item) {
@@ -344,7 +332,6 @@ class _QuickTodoCardState extends State<QuickTodoCard> {
               dragIndex: dragIndex,
               count: shown.length,
               onMove: (move) => _moveBy(shown, item, move),
-              onAskMove: () => _askMove(shown, item),
               controller: _controller(item),
               focusNode: _focusNode(item),
               onChecked: (checked) => _toggle(item, checked),
@@ -512,7 +499,6 @@ class _TaskRow extends StatelessWidget {
     this.dragIndex,
     required this.count,
     required this.onMove,
-    required this.onAskMove,
     required this.controller,
     required this.focusNode,
     required this.onChecked,
@@ -532,9 +518,6 @@ class _TaskRow extends StatelessWidget {
 
   /// Moves the task, for screen readers and Switch Access.
   final ValueChanged<ItemMove> onMove;
-
-  /// Opens the sheet of moves.
-  final VoidCallback onAskMove;
 
   final TextEditingController controller;
   final FocusNode focusNode;
@@ -617,7 +600,7 @@ class _TaskRow extends StatelessWidget {
           ),
         ),
         if (index != null)
-          ItemGrip(index: index, onTap: onAskMove)
+          ItemGrip(index: index)
         else
           const SizedBox(width: ItemGrip.width),
       ],

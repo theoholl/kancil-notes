@@ -22,8 +22,7 @@ import 'tap_to_edit.dart';
 /// Enter adds an item below (taking any text after the cursor with it), and
 /// Backspace on an empty item removes it and moves to the item above. Empty
 /// items go when the cursor leaves the checklist. Grab the grip at an
-/// item's end to drag the item to a new place, or tap the grip to move it
-/// to the top, up, down or to the bottom. While the checklist is being
+/// item's end to drag the item to a new place. While the checklist is being
 /// edited, swipe an item aside to delete it.
 class ChecklistBlockEditor extends StatefulWidget {
   const ChecklistBlockEditor({
@@ -175,8 +174,7 @@ class _ChecklistBlockEditorState extends State<ChecklistBlockEditor> {
     );
   }
 
-  /// Moves [item] as [move] says, from the grip's sheet or a screen
-  /// reader's action.
+  /// Moves [item] as [move] says, for a screen reader's action.
   void _move(ChecklistItem item, ItemMove move) {
     final from = _items.indexOf(item);
     if (from < 0) return;
@@ -184,18 +182,6 @@ class _ChecklistBlockEditorState extends State<ChecklistBlockEditor> {
     if (to == from) return;
     setState(() => widget.block.moveItem(from, to));
     widget.onChanged();
-  }
-
-  Future<void> _askMove(ChecklistItem item) async {
-    final index = _items.indexOf(item);
-    if (index < 0) return;
-    final move = await showMoveItemSheet(
-      context,
-      text: _controller(item).text,
-      index: index,
-      count: _items.length,
-    );
-    if (move != null && mounted) _move(item, move);
   }
 
   /// Removes the empty items, keeping one if all are empty, since a
@@ -289,7 +275,6 @@ class _ChecklistBlockEditorState extends State<ChecklistBlockEditor> {
                 onSubmitted: () => _onSubmitted(item),
                 onDelete: () => _delete(item),
                 onMove: (move) => _move(item, move),
-                onAskMove: () => _askMove(item),
               ),
             ),
           );
@@ -312,7 +297,6 @@ class _ItemRow extends StatelessWidget {
     required this.onSubmitted,
     required this.onDelete,
     required this.onMove,
-    required this.onAskMove,
   });
 
   final int index;
@@ -335,9 +319,6 @@ class _ItemRow extends StatelessWidget {
 
   /// Moves the item, for screen readers and Switch Access.
   final ValueChanged<ItemMove> onMove;
-
-  /// Opens the sheet of moves.
-  final VoidCallback onAskMove;
 
   @override
   Widget build(BuildContext context) {
@@ -404,7 +385,7 @@ class _ItemRow extends StatelessWidget {
             ),
           ),
         ),
-        ItemGrip(index: index, emphasized: editing, onTap: onAskMove),
+        ItemGrip(index: index, emphasized: editing),
       ],
     );
   }

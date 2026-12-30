@@ -6,15 +6,13 @@
 
 import 'dart:async';
 
-import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart'
     hide ReorderableList, ReorderableDragStartListener;
 
 import '../editing/quick_todo.dart';
 import '../models/block.dart';
-import 'blocks/lifted.dart';
-import 'blocks/tap_to_edit.dart';
+import 'blocks/checklist_row.dart';
 import 'reorder/item_grip.dart';
 import 'reorder/reorderable_list.dart';
 import 'undo_bar.dart';
@@ -306,30 +304,25 @@ class _QuickTodoCardState extends State<QuickTodoCard> {
       opacity: _fading.contains(item) ? 0 : 1,
       duration: QuickTodoCard.fade,
       // A swiped task stays inside the card.
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(12),
-        child: Dismissible(
-          key: ObjectKey(item),
-          onDismissed: (_) => _delete(item),
-          background: swipeToDeleteBackground(context, Alignment.centerLeft),
-          secondaryBackground: swipeToDeleteBackground(
-            context,
-            Alignment.centerRight,
-          ),
-          child: _SlideIn(
-            animate: animate && seen.add(item),
-            child: _TaskRow(
-              item: item,
-              dragIndex: dragIndex,
-              count: shown.length,
-              onMove: (move) => _moveBy(shown, item, move),
-              controller: _controller(item),
-              focusNode: _focusNode(item),
-              onChecked: (checked) => _toggle(item, checked),
-              onTextChanged: (text) => todo.setText(item, text),
-              onSubmitted: () => _split(item),
-              onDelete: () => _delete(item),
-            ),
+      child: SwipeToDelete(
+        dismissKey: ObjectKey(item),
+        onDismissed: () => _delete(item),
+        child: _SlideIn(
+          animate: animate && seen.add(item),
+          child: ChecklistRow(
+            item: item,
+            dragIndex: dragIndex,
+            count: shown.length,
+            noun: 'task',
+            hint: 'Task',
+            unfocusOnTapOutside: true,
+            onMove: (move) => _moveBy(shown, item, move),
+            controller: _controller(item),
+            focusNode: _focusNode(item),
+            onChecked: (checked) => _toggle(item, checked),
+            onChanged: (text) => todo.setText(item, text),
+            onSubmitted: () => _split(item),
+            onDelete: () => _delete(item),
           ),
         ),
       ),
@@ -393,17 +386,7 @@ class _QuickTodoCardState extends State<QuickTodoCard> {
           physics: const NeverScrollableScrollPhysics(),
           itemCount: shown.length,
           onReorderItem: (from, to) => _move(shown, from, to),
-          proxyDecorator: (child, index, animation) => AnimatedBuilder(
-            animation: animation,
-            builder: (context, child) => DecoratedBox(
-              decoration: liftedDecoration(
-                context,
-                Curves.easeOut.transform(animation.value),
-              ),
-              child: child,
-            ),
-            child: Material(type: MaterialType.transparency, child: child),
-          ),
+          proxyDecorator: liftedProxyDecorator,
           itemBuilder: (context, i) => taskRow(shown[i], dragIndex: i),
         ),
         Row(
@@ -477,124 +460,6 @@ class _QuickTodoCardState extends State<QuickTodoCard> {
           ),
         ),
       ),
-    );
-  }
-}
-
-/// One task: a checkbox and its text, which can be edited, struck
-/// through once ticked. Long text wraps, with the checkbox by its first
-/// line.
-class _TaskRow extends StatelessWidget {
-  const _TaskRow({
-    required this.item,
-    this.dragIndex,
-    required this.count,
-    required this.onMove,
-    required this.controller,
-    required this.focusNode,
-    required this.onChecked,
-    required this.onTextChanged,
-    required this.onSubmitted,
-    required this.onDelete,
-  });
-
-  final ChecklistItem item;
-
-  /// The task's place in its list, to move it by its grip; null if it
-  /// can't be moved, like a done task.
-  final int? dragIndex;
-
-  /// How many tasks can be moved among.
-  final int count;
-
-  /// Moves the task, for screen readers and Switch Access.
-  final ValueChanged<ItemMove> onMove;
-
-  final TextEditingController controller;
-  final FocusNode focusNode;
-  final ValueChanged<bool> onChecked;
-  final ValueChanged<String> onTextChanged;
-  final VoidCallback onSubmitted;
-
-  /// Deletes the task. A swipe does it too, but screen readers and Switch
-  /// Access need a named action instead.
-  final VoidCallback onDelete;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final style = theme.textTheme.bodyLarge!.copyWith(
-      color: item.checked ? colors.outline : colors.onSurface,
-      decoration: item.checked ? TextDecoration.lineThrough : null,
-    );
-    final index = dragIndex;
-    // The checkbox is named after its task for screen readers, and carries
-    // the actions that move and delete it.
-    final checkbox = ValueListenableBuilder(
-      valueListenable: controller,
-      builder: (context, value, child) => Semantics(
-        label: value.text.trim().isEmpty ? 'Empty task' : value.text,
-        customSemanticsActions: {
-          if (index != null && index > 0) ...{
-            const CustomSemanticsAction(label: 'Move to top'): () =>
-                onMove(ItemMove.top),
-            const CustomSemanticsAction(label: 'Move up'): () =>
-                onMove(ItemMove.up),
-          },
-          if (index != null && index < count - 1) ...{
-            const CustomSemanticsAction(label: 'Move down'): () =>
-                onMove(ItemMove.down),
-            const CustomSemanticsAction(label: 'Move to bottom'): () =>
-                onMove(ItemMove.bottom),
-          },
-          const CustomSemanticsAction(label: 'Delete task'): onDelete,
-        },
-        child: child,
-      ),
-      child: Checkbox(
-        value: item.checked,
-        onChanged: (v) => onChecked(v ?? false),
-      ),
-    );
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        checkbox,
-        Expanded(
-          child: TapToEdit(
-            focusNode: focusNode,
-            controller: controller,
-            child: TextField(
-              controller: controller,
-              focusNode: focusNode,
-              // Wraps long tasks, but Enter adds a task instead of a line.
-              maxLines: null,
-              keyboardType: TextInputType.text,
-              textInputAction: TextInputAction.next,
-              textCapitalization: TextCapitalization.sentences,
-              style: style,
-              decoration: const InputDecoration(
-                hintText: 'Task',
-                border: InputBorder.none,
-                isDense: true,
-                // 12 above and below line the first line up with the
-                // checkbox, and make a one-line task 48 high.
-                contentPadding: EdgeInsets.fromLTRB(0, 12, 4, 12),
-              ),
-              onChanged: onTextChanged,
-              onSubmitted: (_) => onSubmitted(),
-              // Keep the keyboard open; focus moves to the new task.
-              onEditingComplete: () {},
-              onTapOutside: (_) => focusNode.unfocus(),
-            ),
-          ),
-        ),
-        if (index != null)
-          ItemGrip(index: index)
-        else
-          const SizedBox(width: ItemGrip.width),
-      ],
     );
   }
 }

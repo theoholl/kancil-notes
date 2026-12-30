@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Kancil, a free and open source note app.
+     Copyright (C) 2026 The Kancil authors.
+     SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- The same as data_extraction_rules.xml, for Android 11 and older:
+     everything moves to a new phone in a direct transfer, nothing goes to
+     the cloud backup. -->
+<full-backup-content>
+    <include domain="root" path="." requireFlags="deviceToDeviceTransfer"/>
+</full-backup-content>

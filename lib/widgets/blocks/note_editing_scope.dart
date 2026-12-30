@@ -6,7 +6,7 @@
 
 import 'package:material_ui/material_ui.dart';
 
-import 'image_block_view.dart';
+import 'image_bytes_cache.dart';
 import 'styled_text_controller.dart';
 
 /// What every block editor of a note shares: the target of the formatting bar

@@ -15,7 +15,7 @@ import '../backup/backup_platform.dart';
 import '../mascot/batik_background.dart';
 import '../mascot/kancil_mascot.dart';
 import '../storage/note_store.dart';
-import 'notes_list_screen.dart' show formatShortDate;
+import '../widgets/dates.dart';
 
 /// Saves every note in one backup file, or adds the notes from one.
 ///

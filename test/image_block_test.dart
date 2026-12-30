@@ -20,6 +20,9 @@ import 'package:kancil/storage/note_store.dart';
 import 'support/memory_note_store.dart';
 
 import 'package:kancil/widgets/blocks/image_block_view.dart';
+import 'package:kancil/widgets/blocks/image_bytes_cache.dart';
+import 'package:kancil/widgets/blocks/image_picking.dart';
+import 'package:kancil/widgets/blocks/image_viewer.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:kancil/editing/note_editor.dart';
 

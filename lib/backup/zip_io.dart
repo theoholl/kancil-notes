@@ -44,5 +44,30 @@ class FileZipSource implements ZipSource {
 }
 
 /// Unpacks deflated files, for backups zipped again with another tool.
-Uint8List inflateRaw(Uint8List data) =>
-    Uint8List.fromList(ZLibCodec(raw: true).decode(data));
+/// See [Inflater].
+Uint8List inflateRaw(Uint8List data, int size) {
+  final out = _LimitedSink(size);
+  ZLibDecoder(raw: true).startChunkedConversion(out)
+    ..add(data)
+    ..close();
+  return out.bytes.takeBytes();
+}
+
+/// Collects unpacked bytes, and stops at more than [limit] of them.
+class _LimitedSink implements Sink<List<int>> {
+  _LimitedSink(this.limit);
+
+  final int limit;
+  final bytes = BytesBuilder(copy: false);
+
+  @override
+  void add(List<int> chunk) {
+    if (bytes.length + chunk.length > limit) {
+      throw const ZipException('Unpacks to more than it says');
+    }
+    bytes.add(chunk);
+  }
+
+  @override
+  void close() {}
+}

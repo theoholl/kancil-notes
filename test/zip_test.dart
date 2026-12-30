@@ -216,4 +216,70 @@ void main() {
     final test = await Process.run('unzip', ['-t', file.path]);
     expect(test.exitCode, 0, reason: '${test.stdout}${test.stderr}');
   });
+
+  group('a zip made to unpack to far more than its size', () {
+    /// Changes field [at] of the [index]th entry in the list of files.
+    Uint8List patchCentral(Uint8List bytes, int index, int at, int value) {
+      final data = ByteData.sublistView(bytes);
+      var p = data.getUint32(bytes.length - 22 + 16, Endian.little);
+      for (var i = 0; i < index; i++) {
+        p +=
+            46 +
+            data.getUint16(p + 28, Endian.little) +
+            data.getUint16(p + 30, Endian.little) +
+            data.getUint16(p + 32, Endian.little);
+      }
+      data.setUint32(p + at, value, Endian.little);
+      return bytes;
+    }
+
+    test('unpacking stops past the size it says', () async {
+      final text = Uint8List(10 << 20); // 10 MB of zeros packs to 10 KB.
+      final packed = Uint8List.fromList(ZLibCodec(raw: true).encode(text));
+      final sink = MemoryZipSink();
+      final writer = ZipWriter(sink);
+      await writer.addRawFile(
+        'bomb.json',
+        packed,
+        method: 8,
+        crc: crc32(text),
+        size: 1000,
+      );
+      await writer.finish();
+      final zip = await readerOf(sink.bytes);
+      await expectLater(
+        zip.read(zip.entries['bomb.json']!),
+        throwsA(isA<ZipException>()),
+      );
+      expect(() => inflateRaw(packed, 1000), throwsA(isA<ZipException>()));
+      expect(inflateRaw(packed, text.length), text);
+    });
+
+    test('a file bigger than any note or picture is refused', () async {
+      final bytes = patchCentral(
+        await zipOf({'a.json': utf8.encode('{}')}),
+        0,
+        24,
+        maxZipEntrySize + 1,
+      );
+      final zip = await readerOf(bytes);
+      await expectLater(
+        zip.read(zip.entries['a.json']!),
+        throwsA(isA<ZipException>()),
+      );
+    });
+
+    test('files that share their bytes are refused', () async {
+      final bytes = patchCentral(
+        await zipOf({
+          'a.json': utf8.encode('{"title": "A"}'),
+          'b.json': utf8.encode('{"title": "B"}'),
+        }),
+        1,
+        42,
+        0, // b.json's bytes are a.json's.
+      );
+      await expectLater(readerOf(bytes), throwsA(isA<ZipException>()));
+    });
+  });
 }

@@ -16,9 +16,10 @@ import 'support/memory_note_store.dart';
 
 import 'package:kancil/widgets/blocks/table_block_editor.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:kancil/editing/note_editor.dart';
 
 Future<void> waitForSave(WidgetTester tester) async {
-  await tester.pump(NoteScreen.saveDelay + const Duration(milliseconds: 50));
+  await tester.pump(NoteEditor.saveDelay + const Duration(milliseconds: 50));
   await tester.pumpAndSettle();
 }
 

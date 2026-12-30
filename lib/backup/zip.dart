@@ -45,33 +45,6 @@ abstract class ZipSource {
 /// Unpacks raw deflate data (without a zlib header).
 typedef Inflater = Uint8List Function(Uint8List data);
 
-/// Keeps a zip file in memory.
-class MemoryZipSink implements ZipSink {
-  final _builder = BytesBuilder(copy: false);
-
-  Uint8List get bytes => _builder.toBytes();
-
-  @override
-  Future<void> add(Uint8List bytes) async => _builder.add(bytes);
-}
-
-/// Reads a zip file kept in memory.
-class MemoryZipSource implements ZipSource {
-  MemoryZipSource(this.bytes);
-
-  final Uint8List bytes;
-
-  @override
-  Future<int> get length async => bytes.length;
-
-  @override
-  Future<Uint8List> read(int offset, int length) async {
-    final start = offset.clamp(0, bytes.length);
-    final end = (offset + length).clamp(start, bytes.length);
-    return Uint8List.sublistView(bytes, start, end);
-  }
-}
-
 const _localSignature = 0x04034b50;
 const _centralSignature = 0x02014b50;
 const _endSignature = 0x06054b50;

@@ -21,6 +21,7 @@ import 'support/memory_note_store.dart';
 
 import 'package:kancil/widgets/blocks/image_block_view.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:kancil/editing/note_editor.dart';
 
 /// A 4 × 3 brown PNG.
 final Uint8List tinyPng = base64Decode(
@@ -49,7 +50,7 @@ Future<ImageBlock> blockWithPictures(MemoryNoteStore store, int count) async =>
     );
 
 Future<void> waitForSave(WidgetTester tester) async {
-  await tester.pump(NoteScreen.saveDelay + const Duration(milliseconds: 50));
+  await tester.pump(NoteEditor.saveDelay + const Duration(milliseconds: 50));
   await tester.pumpAndSettle();
 }
 

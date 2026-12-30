@@ -62,11 +62,6 @@ class BlockTile extends StatelessWidget {
   /// Width of the handle's column, left of every block.
   static const handleWidth = 24.0;
 
-  /// How long the handle must be held before the block lifts. Short, so
-  /// dragging feels direct, but long enough that a scroll which starts on
-  /// the handle still scrolls.
-  static const dragDelay = quickDragDelay;
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);

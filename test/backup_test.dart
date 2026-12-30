@@ -16,6 +16,7 @@ import 'package:kancil/models/note.dart';
 import 'package:kancil/storage/note_store.dart';
 
 import 'support/memory_note_store.dart';
+import 'support/memory_zip.dart';
 
 final created = DateTime.utc(2026, 12, 22, 11, 20);
 

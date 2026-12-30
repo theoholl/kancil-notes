@@ -20,6 +20,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/fake_backup_platform.dart';
 import 'support/memory_note_store.dart';
+import 'support/memory_zip.dart';
 
 Note todoNote(String id, List<String> tasks, DateTime updated) => Note(
   id: id,
@@ -591,7 +592,6 @@ void main() {
   test('the platform helper closes once', () async {
     var closed = 0;
     final opened = OpenedBackup(
-      fileName: 'x',
       backup: await Backup.read(
         await ZipReader.open(
           MemoryZipSource(await backupBytes(MemoryNoteStore())),

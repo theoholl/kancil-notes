@@ -128,11 +128,7 @@ class AndroidBackupPlatform implements BackupPlatform {
         FileZipSource(input),
         inflate: inflateRaw,
       );
-      return OpenedBackup(
-        fileName: name,
-        backup: await Backup.read(zip),
-        onClose: close,
-      );
+      return OpenedBackup(backup: await Backup.read(zip), onClose: close);
     } on ZipException {
       await close();
       throw BackupException(BackupProblem.notABackup, fileName: name);

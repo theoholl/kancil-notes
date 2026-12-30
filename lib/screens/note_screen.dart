@@ -59,9 +59,6 @@ class NoteScreen extends StatefulWidget {
   /// Asks the user for pictures for an image block. Tests replace it.
   final ImagePickerCallback pickImage;
 
-  /// How long to wait after the last change before saving.
-  static const saveDelay = NoteEditor.saveDelay;
-
   @override
   State<NoteScreen> createState() => _NoteScreenState();
 }

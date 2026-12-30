@@ -20,9 +20,6 @@ abstract class NoteStore {
 
   Future<void> delete(String id);
 
-  /// Human-readable description of where notes are kept.
-  String get location;
-
   /// Keeps a picture for an image block and returns its file name, such as
   /// `images/20261221-183005-mf2k3a.jpg`.
   Future<String> saveImage(Uint8List bytes, {String extension = 'jpg'});

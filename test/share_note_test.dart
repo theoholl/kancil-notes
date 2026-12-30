@@ -21,6 +21,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/fake_backup_platform.dart';
 import 'support/memory_note_store.dart';
+import 'support/memory_zip.dart';
 
 /// A phone with one note that has two pictures.
 Future<MemoryNoteStore> phoneWithTrip() async {

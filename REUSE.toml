@@ -1,0 +1,11 @@
+# License annotations for https://reuse.software, checked in CI by
+# `reuse lint`. Source files say their license in their header; this
+# covers the files that can't, or that Flutter generated: pictures,
+# JSON, store texts, Android resources and build settings.
+version = 1
+
+[[annotations]]
+path = "**"
+precedence = "closest"
+SPDX-FileCopyrightText = "2026 The Kancil authors"
+SPDX-License-Identifier = "GPL-3.0-or-later"

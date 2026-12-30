@@ -313,7 +313,12 @@ class _ImageBlockViewState extends State<ImageBlockView> {
             initialIndex: index,
             loadImage: _load,
             heroTag: _heroTag,
-            onChanged: widget.onChanged,
+            // Undo on the viewer's "Picture removed" bar can come after
+            // the viewer has closed, so the block redraws itself too.
+            onChanged: () {
+              widget.onChanged();
+              if (mounted) setState(() {});
+            },
             onDeleteBlock: widget.onDelete,
             onAddImages: widget.onAddImages,
           ),

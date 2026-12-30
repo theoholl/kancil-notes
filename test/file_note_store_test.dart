@@ -5,6 +5,7 @@
 // option) any later version. See LICENSE.
 
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kancil/models/block.dart';
@@ -60,6 +61,24 @@ void main() {
 
     final notes = await store.listNotes();
     expect(notes.map((n) => n.id), ['new', 'old', 'odd']);
+  });
+
+  test('a file that is not text hides no other note', () async {
+    await store.save(Note(id: 'fine', title: 'Fine'));
+    // Not UTF-8, as a damaged file might be.
+    File('${dir.path}/notes/garbled.json').writeAsBytesSync([0xff, 0xfe, 0]);
+
+    final notes = await store.listNotes();
+    expect(notes.map((n) => n.id), ['fine']);
+    expect(await store.load('garbled'), isNull);
+  });
+
+  test('keeps every picture while a note can\'t be read', () async {
+    final file = await store.saveImage(Uint8List.fromList([1, 2, 3]));
+    File('${dir.path}/notes/garbled.json').writeAsBytesSync([0xff, 0xfe, 0]);
+
+    await store.removeUnusedImages();
+    expect(await store.loadImage(file), isNotNull);
   });
 
   test('saves that overlap each write their own temporary file', () async {

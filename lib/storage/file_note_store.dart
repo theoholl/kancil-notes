@@ -4,6 +4,7 @@
 // Licensed under the GNU General Public License, version 3 or (at your
 // option) any later version. See LICENSE.
 
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -43,7 +44,7 @@ class FileNoteStore implements NoteStore {
       if (entity is! File || !entity.path.endsWith('.json')) continue;
       final name = entity.uri.pathSegments.last;
       final id = name.substring(0, name.length - '.json'.length);
-      final note = decodeNote(id, await entity.readAsString());
+      final note = await _read(id, entity);
       if (note != null) notes.add(note);
     }
     return sortByUpdated(notes);
@@ -53,18 +54,31 @@ class FileNoteStore implements NoteStore {
   Future<Note?> load(String id) async {
     final file = _file(id);
     if (!await file.exists()) return null;
-    return decodeNote(id, await file.readAsString());
+    return _read(id, file);
+  }
+
+  /// Reads one note, or null if its file is damaged or has just gone, so
+  /// one bad file never hides the other notes.
+  Future<Note?> _read(String id, File file) async {
+    try {
+      return decodeNote(id, await file.readAsString());
+    } on FileSystemException {
+      return null;
+    }
+  }
+
+  /// Writes to a temporary file first so a crash never leaves half a file.
+  /// Each write has its own, so two writes never share one.
+  Future<void> _writeAtomically(File target, List<int> bytes) async {
+    final temp = File('${target.path}.${_tempCount++}.tmp');
+    await temp.writeAsBytes(bytes, flush: true);
+    await temp.rename(target.path);
   }
 
   @override
   Future<void> save(Note note) async {
     await directory.create(recursive: true);
-    // Write to a temporary file first so a crash never leaves half a note.
-    // Each save has its own, so two saves never write the same one.
-    final target = _file(note.id);
-    final temp = File('${target.path}.${_tempCount++}.tmp');
-    await temp.writeAsString(encodeNote(note), flush: true);
-    await temp.rename(target.path);
+    await _writeAtomically(_file(note.id), utf8.encode(encodeNote(note)));
   }
 
   @override
@@ -86,10 +100,7 @@ class FileNoteStore implements NoteStore {
   Future<String> saveImage(Uint8List bytes, {String extension = 'jpg'}) async {
     await _imageDirectory.create(recursive: true);
     final file = newImageFile(extension);
-    final target = _imageFile(file);
-    final temp = File('${target.path}.${_tempCount++}.tmp');
-    await temp.writeAsBytes(bytes, flush: true);
-    await temp.rename(target.path);
+    await _writeAtomically(_imageFile(file), bytes);
     return file;
   }
 
@@ -107,9 +118,7 @@ class FileNoteStore implements NoteStore {
     final target = _imageFile(file);
     if (await target.exists()) return;
     await _imageDirectory.create(recursive: true);
-    final temp = File('${target.path}.${_tempCount++}.tmp');
-    await temp.writeAsBytes(bytes, flush: true);
-    await temp.rename(target.path);
+    await _writeAtomically(target, bytes);
   }
 
   @override
@@ -124,8 +133,12 @@ class FileNoteStore implements NoteStore {
     if (!await _imageDirectory.exists()) return;
     final sources = <String>[];
     await for (final entity in directory.list()) {
-      if (entity is File && entity.path.endsWith('.json')) {
+      if (entity is! File || !entity.path.endsWith('.json')) continue;
+      try {
         sources.add(await entity.readAsString());
+      } on FileSystemException {
+        // A note that can't be read may still use any picture: keep them all.
+        return;
       }
     }
     await for (final entity in _imageDirectory.list()) {

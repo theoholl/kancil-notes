@@ -259,7 +259,9 @@ class _QuickTodoCardState extends State<QuickTodoCard> {
 
   void _clearDone() {
     final todo = widget.todo;
-    final removed = todo.clearDone();
+    // Tasks ticked a moment ago still show in the open list, not under
+    // "Show done", so Clear leaves them be.
+    final removed = todo.clearDone(keep: _lingering.containsKey);
     if (removed.isEmpty) return;
     setState(() => _showDone = false);
     _offerUndo(

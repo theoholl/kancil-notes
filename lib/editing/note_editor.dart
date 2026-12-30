@@ -78,8 +78,8 @@ class NoteEditor extends ChangeNotifier {
         // Don't keep a new note that is still empty; remove it if it was
         // saved while the user was typing.
         if (_everSaved) {
-          _everSaved = false;
           await store.delete(note.id);
+          _everSaved = false;
         }
         return;
       }

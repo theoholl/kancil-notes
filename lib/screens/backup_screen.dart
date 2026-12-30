@@ -31,7 +31,7 @@ class BackupScreen extends StatefulWidget {
   State<BackupScreen> createState() => _BackupScreenState();
 }
 
-enum _Busy { no, saving, restoring }
+enum _Busy { no, saving, opening, restoring }
 
 class _BackupScreenState extends State<BackupScreen> {
   BackupContents? _contents;
@@ -91,15 +91,23 @@ class _BackupScreenState extends State<BackupScreen> {
 
   Future<void> _restore() async {
     OpenedBackup? opened;
+    // Reading a large file takes a while: keep the buttons off meanwhile,
+    // so a second tap can't open a second picker.
+    setState(() => _busy = _Busy.opening);
     try {
       opened = await widget.platform.open();
+      if (mounted) setState(() => _busy = _Busy.no);
     } on BackupException catch (e) {
+      if (mounted) setState(() => _busy = _Busy.no);
       if (!mounted) return;
       final again = await _showProblem(e);
       if (again == true && mounted) unawaited(_restore());
       return;
     } catch (_) {
-      if (mounted) _say('Couldn’t open the file');
+      if (mounted) {
+        setState(() => _busy = _Busy.no);
+        _say('Couldn’t open the file');
+      }
       return;
     }
     if (opened == null) return;
@@ -558,7 +566,9 @@ bool _sameDay(DateTime a, DateTime b) =>
 String formatDateTime(DateTime t, {DateTime? now}) {
   now ??= DateTime.now();
   if (_sameDay(t, now)) return 'today at ${_clock(t)}';
-  if (_sameDay(t, now.subtract(const Duration(days: 1)))) {
+  // The day before by the calendar, not 24 hours back, which is wrong
+  // around a daylight saving change.
+  if (_sameDay(t, DateTime(now.year, now.month, now.day - 1))) {
     return 'yesterday at ${_clock(t)}';
   }
   return 'on ${formatShortDate(t, now: now)} at ${_clock(t)}';

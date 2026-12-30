@@ -516,7 +516,13 @@ class _NotesListScreenState extends State<NotesListScreen>
   Future<void> _playMove() async {
     final move = _move;
     if (move == null) return;
-    await _moving.animateTo(1, curve: Curves.easeInOut);
+    // A plain TickerFuture never completes if the move is cut short (by a
+    // pin or another move), which would leave the caller waiting forever.
+    try {
+      await _moving.animateTo(1, curve: Curves.easeInOut).orCancel;
+    } on TickerCanceled {
+      return;
+    }
     if (mounted && identical(_move, move)) setState(() => _move = null);
   }
 

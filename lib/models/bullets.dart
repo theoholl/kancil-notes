@@ -22,7 +22,7 @@ library;
 const bulletMarker = '• ';
 
 /// How many characters [bulletMarker] has.
-const bulletMarkerLength = 2;
+const bulletMarkerLength = bulletMarker.length;
 
 /// Where the line holding [offset] starts in [text].
 int lineStartAt(String text, int offset) {

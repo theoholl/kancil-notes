@@ -491,9 +491,14 @@ class _NoteScreenState extends State<NoteScreen> {
     }
   }
 
+  bool _deleting = false;
+
   /// Closes the note and tells the list to delete it. The list removes
   /// the file only once its Undo bar has gone, so nothing is asked here.
   Future<void> _deleteNote() async {
+    // A second tap while the first is still saving must not pop twice.
+    if (_deleting) return;
+    _deleting = true;
     // Save the latest edits first, so that Undo brings them back too.
     await _editor.flush();
     if (!mounted) return;

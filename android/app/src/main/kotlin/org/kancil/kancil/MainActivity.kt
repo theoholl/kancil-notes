@@ -71,6 +71,12 @@ class MainActivity : FlutterActivity() {
         super.onCreate(savedInstanceState)
     }
 
+    override fun onDestroy() {
+        // Its thread never ends by itself; copies already queued still finish.
+        io.shutdown()
+        super.onDestroy()
+    }
+
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         if (picker != 0) {

@@ -176,7 +176,7 @@ class ZipWriter {
       ..add(nameBytes);
 
     await _sink.add(local.buffer.asUint8List());
-    await _sink.add(Uint8List.fromList(nameBytes));
+    await _sink.add(nameBytes);
     await _sink.add(data);
     _offset += _localHeaderSize + nameBytes.length + data.length;
     _count++;

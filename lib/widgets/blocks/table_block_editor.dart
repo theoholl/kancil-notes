@@ -214,6 +214,8 @@ class _TableBlockEditorState extends State<TableBlockEditor> {
         _table.rows[at].setAll(0, _fitted(cells, _table.columnCount));
       }
       _rowIds.insert(at, _nextId++);
+      // The focused cell keeps its focus but moves down a row.
+      if (at <= _focusedRow) _focusedRow++;
     });
     _changed();
     if (cells == null) _focusCell(at, 0);
@@ -230,6 +232,7 @@ class _TableBlockEditorState extends State<TableBlockEditor> {
         }
       }
       _columnIds.insert(at, _nextId++);
+      if (at <= _focusedColumn) _focusedColumn++;
     });
     _changed();
     if (cells == null) _focusCell(_focusedRow, at);

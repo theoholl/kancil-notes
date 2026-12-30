@@ -233,7 +233,6 @@ class _LinkSheetState extends State<_LinkSheet> {
   void initState() {
     super.initState();
     _url.addListener(() => setState(() => _error = null));
-    _label.addListener(() => setState(() {}));
   }
 
   @override

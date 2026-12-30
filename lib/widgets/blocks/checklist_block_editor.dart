@@ -25,9 +25,11 @@ import 'tap_to_edit.dart';
 /// item's end to drag the item to a new place. While the checklist is being
 /// edited, swipe an item aside to delete it.
 ///
-/// While the checklist is being edited, an "Add item" row shows below the
-/// items, so adding one is plain to see without knowing about Enter. It
-/// folds away when the cursor leaves, so a note being read stays plain.
+/// While the checklist is being edited, an "Add item" line shows below the
+/// items, as on the home screen's to-do card: type there and press Enter to
+/// add an item at the end, and the cursor stays for the next one. It folds
+/// away when the cursor leaves, so a note being read stays plain; anything
+/// typed there and not yet added is added then.
 class ChecklistBlockEditor extends StatefulWidget {
   const ChecklistBlockEditor({
     super.key,
@@ -47,6 +49,14 @@ class ChecklistBlockEditor extends StatefulWidget {
 class _ChecklistBlockEditorState extends State<ChecklistBlockEditor> {
   final Map<String, TextEditingController> _controllers = {};
   final Map<String, FocusNode> _focusNodes = {};
+
+  /// The "Add item" line's text and focus.
+  final _add = TextEditingController();
+  late final FocusNode _addFocus = FocusNode(debugLabel: 'checklist add item')
+    ..addListener(() {
+      // Keeps what was typed rather than losing it as the line folds away.
+      if (!_addFocus.hasFocus) _addPending();
+    });
 
   List<ChecklistItem> get _items => widget.block.items;
 
@@ -75,6 +85,13 @@ class _ChecklistBlockEditorState extends State<ChecklistBlockEditor> {
 
   @override
   void dispose() {
+    // The note is saved as its screen closes, after this.
+    if (_add.text.trim().isNotEmpty) {
+      _append(_add.text);
+      widget.onChanged();
+    }
+    _add.dispose();
+    _addFocus.dispose();
     for (final c in _controllers.values) {
       c.dispose();
     }
@@ -142,18 +159,38 @@ class _ChecklistBlockEditorState extends State<ChecklistBlockEditor> {
     return true;
   }
 
-  /// Puts the cursor in a new item at the end of the checklist, or in the
-  /// last item if that is still empty.
-  void _addItem() {
-    var last = _items.last;
-    if (last.text.trim().isNotEmpty) {
-      last = ChecklistItem();
-      _items.add(last);
+  /// Adds an item with [text] at the end of the checklist, filling a blank
+  /// last item rather than leaving it. Returns whether it added one.
+  bool _append(String text) {
+    final trimmed = text.trim();
+    if (trimmed.isEmpty) return false;
+    final last = _items.last;
+    if (last.text.trim().isEmpty && !last.checked) {
+      last.text = trimmed;
+      _controllers[last.id]?.text = trimmed;
+    } else {
+      _items.add(ChecklistItem(text: trimmed));
+    }
+    return true;
+  }
+
+  /// Adds what was typed in the "Add item" line, and stays there for the
+  /// next item.
+  void _submitAdd(String text) {
+    if (_append(text)) {
+      _add.clear();
+      setState(() {});
       widget.onChanged();
     }
-    // Rebuilds even without a new item, so the frame that focuses comes.
+    _addFocus.requestFocus();
+  }
+
+  /// Adds what is left in the "Add item" line, as the cursor leaves it.
+  void _addPending() {
+    if (!mounted || !_append(_add.text)) return;
+    _add.clear();
     setState(() {});
-    _focus(last, offset: last.text.length);
+    widget.onChanged();
   }
 
   /// Deletes [item], offering to undo it.
@@ -244,7 +281,11 @@ class _ChecklistBlockEditorState extends State<ChecklistBlockEditor> {
             curve: Curves.easeOut,
             alignment: Alignment.topCenter,
             child: _editing
-                ? _AddItemRow(onTap: _addItem)
+                ? _AddItemRow(
+                    controller: _add,
+                    focusNode: _addFocus,
+                    onSubmitted: _submitAdd,
+                  )
                 : const SizedBox(width: double.infinity),
           ),
         ],
@@ -317,51 +358,61 @@ class _ChecklistBlockEditorState extends State<ChecklistBlockEditor> {
   }
 }
 
-/// Adds an item at the end of the checklist. Shown while it is edited.
+/// A line to type a new item in, added at the end of the checklist on
+/// Enter. Shown while the checklist is edited. Looks like the home screen's
+/// "Add a task" line.
 class _AddItemRow extends StatelessWidget {
-  const _AddItemRow({required this.onTap});
+  const _AddItemRow({
+    required this.controller,
+    required this.focusNode,
+    required this.onSubmitted,
+  });
 
-  final VoidCallback onTap;
+  final TextEditingController controller;
+  final FocusNode focusNode;
+  final ValueChanged<String> onSubmitted;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    // Tapping it must not count as tapping outside the item being edited,
-    // or the cursor would leave the checklist and the row fold away.
-    return TextFieldTapRegion(
-      child: Semantics(
-        button: true,
-        label: 'Add item',
-        excludeSemantics: true,
-        child: InkWell(
-          key: const Key('checklist-add-item'),
-          // Leaves the cursor where it is until the new item takes it.
-          canRequestFocus: false,
-          borderRadius: BorderRadius.circular(12),
-          onTap: onTap,
-          child: Row(
-            children: [
-              // As wide as a checkbox, so it lines up with those above.
-              SizedBox(
-                width:
-                    kMinInteractiveDimension +
-                    theme.visualDensity.baseSizeAdjustment.dx,
-                height: kMinInteractiveDimension,
-                child: Icon(Icons.add, color: colors.primary),
-              ),
-              Expanded(
-                child: Text(
-                  'Add item',
-                  style: theme.textTheme.bodyLarge?.copyWith(
-                    color: colors.onSurfaceVariant,
-                  ),
-                ),
-              ),
-            ],
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // As wide as a checkbox, so it lines up with those above.
+        ExcludeSemantics(
+          child: SizedBox(
+            width:
+                kMinInteractiveDimension +
+                theme.visualDensity.baseSizeAdjustment.dx,
+            height: kMinInteractiveDimension,
+            child: Icon(Icons.add, color: colors.primary),
           ),
         ),
-      ),
+        Expanded(
+          child: TextField(
+            key: const Key('checklist-add-item'),
+            controller: controller,
+            focusNode: focusNode,
+            // Wraps long items, but Enter adds the item instead of a line.
+            maxLines: null,
+            keyboardType: TextInputType.text,
+            textInputAction: TextInputAction.done,
+            textCapitalization: TextCapitalization.sentences,
+            style: theme.textTheme.bodyLarge,
+            decoration: const InputDecoration(
+              hintText: 'Add item',
+              border: InputBorder.none,
+              isDense: true,
+              // Lines up with the items above, and is 48 high to tap.
+              contentPadding: EdgeInsets.fromLTRB(0, 12, 4, 12),
+            ),
+            onSubmitted: onSubmitted,
+            // Keep the keyboard open for the next item.
+            onEditingComplete: () {},
+          ),
+        ),
+      ],
     );
   }
 }

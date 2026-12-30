@@ -29,6 +29,14 @@ jobs:
       - run: flutter analyze
       - run: flutter test
 
+  # Every file must say its license, in its header or in REUSE.toml.
+  licenses:
+    name: Check license annotations
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: pipx run reuse==6.3.0 lint
+
   # A throwaway signing key, made fresh for each run and shared by the two
   # Android builds below, so their APKs can be compared byte for byte. It
   # is not the release key, which only the release workflow can use.

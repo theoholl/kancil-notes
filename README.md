@@ -6,10 +6,10 @@ checklists, pictures and tables), and each note is saved as a readable JSON
 file on your device.
 
 <p>
-  <img src="docs/screenshots/home.png" width="200" alt="The home screen: Kancil's greeting, a To do card with three tasks, a pinned Wifi password note and other notes whose previews show bullets, checklist boxes and table rows">
-  <img src="docs/screenshots/note-editing.png" width="200" alt="Editing a trip note: the cursor in a table cell, with tabs on its row and column, buttons to add a row or column, and a checklist below">
-  <img src="docs/screenshots/search.png" width="200" alt="Searching for batik, with the word marked in two notes and a to-do task">
-  <img src="docs/screenshots/backup.png" width="200" alt="Back up and restore: what goes in the backup, a Save button, the last backup's date, and a button to open a backup file">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1.png" width="200" alt="The home screen: Kancil's greeting, a To do card with three tasks, a pinned Wifi password note and other notes whose previews show bullets, checklist boxes and table rows">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2.png" width="200" alt="Editing a trip note: the cursor in a table cell, with tabs on its row and column, buttons to add a row or column, and a checklist below">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3.png" width="200" alt="Searching for batik, with the word marked in two notes and a to-do task">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/4.png" width="200" alt="Back up and restore: what goes in the backup, a Save button, the last backup's date, and a button to open a backup file">
 </p>
 
 ## Features
@@ -146,8 +146,8 @@ CI also builds the APK twice, on two machines with Flutter in different
 places (`tool/build_android.sh`), and fails if the two differ: F-Droid only
 ships our signed APK when its own build matches it byte for byte.
 
-The screenshots above come from the web app with sample notes; see the top
-of `tool/screenshots/take.js` to take them again.
+The screenshots above, which are also F-Droid's, come from the web app with
+sample notes; see the top of `tool/screenshots/take.js` to take them again.
 
 ## Releases
 
@@ -182,8 +182,9 @@ lib/
   search/            finding notes by their words
   backup/            .kancil files: the zip, backup, restore, sharing and
                      Android's file pickers
-  screens/           notes list, note screen, back up and restore
-  widgets/           the To do card, previews, undo bar, system bars
+  screens/           notes list, note screen, back up and restore, About
+  widgets/           the To do card, previews, undo bar, system bars and
+                     the readable width on wide screens
   widgets/blocks/    one editor per block type, the formatting bar and the
                      picture viewer
   widgets/reorder/   Flutter's reorderable list, with one fix
@@ -194,11 +195,15 @@ test/                tests for all of the above
 ## License
 
 Kancil is free software under the [GNU General Public License](LICENSE),
-version 3 or (at your option) any later version (`GPL-3.0-or-later`), as every
-source file's header says. It comes with no warranty.
+version 3 or (at your option) any later version (`GPL-3.0-or-later`). It
+comes with no warranty.
+
+Every source file says its license in an SPDX header; pictures, store texts
+and generated files are covered by [`REUSE.toml`](REUSE.toml), and CI checks
+all of it with [`reuse lint`](https://reuse.software). The license texts are
+in `LICENSES/`. `lib/widgets/reorder/reorderable_list.dart` is a lightly
+changed copy of Flutter's file and stays under Flutter's BSD-3-Clause
+license.
 
 Flutter and the packages Kancil uses are under BSD-3-Clause, MIT or Apache-2.0
 licenses; the app lists them under ⋮ > About Kancil > View licenses.
-`lib/widgets/reorder/reorderable_list.dart` is a lightly changed copy of
-Flutter's file and stays under Flutter's BSD license (`LICENSE-flutter` beside
-it).

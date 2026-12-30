@@ -9,6 +9,7 @@ package org.kancil.kancil
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.ClipData
+import android.content.ContentResolver
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -91,7 +92,12 @@ class MainActivity : FlutterActivity() {
         if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) {
             return false
         }
-        opened = intent.data ?: return false
+        val uri = intent.data ?: return false
+        // Only files that another app hands over. The intent filter asks
+        // for content too, but an app can name this activity directly, and
+        // a file: address would let it point Kancil at Kancil's own files.
+        if (uri.scheme != ContentResolver.SCHEME_CONTENT) return false
+        opened = uri
         return true
     }
 

@@ -1,6 +1,6 @@
 # Kancil privacy policy
 
-*Last updated: 25 December 2026*
+*Last updated: 30 December 2026*
 
 Kancil is a note app that keeps everything on your phone. It does not
 collect, send or share any of your data.
@@ -24,6 +24,10 @@ Your notes only leave Kancil when you choose to move them:
 - **Backups:** when you save a backup, you choose where the file goes, for
   example your phone's storage or a cloud drive you use. That place's own
   privacy terms then apply to the file.
+- **Moving to a new phone:** when you set up a new phone and copy your
+  apps from the old one, by cable or Wi-Fi, Android 9 and later copy
+  Kancil's notes along. Kancil never lets Android put them in your Google account's
+  cloud backup.
 - **Sharing a note:** when you share a note, Android's share sheet sends it
   to the app you pick, such as a chat app.
 - **Links:** tapping a link in a note opens it in your browser.

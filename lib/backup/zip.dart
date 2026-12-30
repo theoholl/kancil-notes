@@ -42,8 +42,14 @@ abstract class ZipSource {
   Future<Uint8List> read(int offset, int length);
 }
 
-/// Unpacks raw deflate data (without a zlib header).
-typedef Inflater = Uint8List Function(Uint8List data);
+/// Unpacks raw deflate data (without a zlib header), which should come to
+/// [size] bytes. Throws as soon as it would come to more, so that a small
+/// file made to unpack to gigabytes never fills the memory.
+typedef Inflater = Uint8List Function(Uint8List data, int size);
+
+/// The largest file this reader unpacks from a zip. Far more than any
+/// note or picture, and small enough to fit in a phone's memory.
+const maxZipEntrySize = 256 << 20;
 
 const _localSignature = 0x04034b50;
 const _centralSignature = 0x02014b50;
@@ -149,7 +155,7 @@ class ZipWriter {
       ..add(nameBytes);
 
     await _sink.add(local.buffer.asUint8List());
-    await _sink.add(Uint8List.fromList(nameBytes));
+    await _sink.add(nameBytes);
     await _sink.add(data);
     _offset += _localHeaderSize + nameBytes.length + data.length;
     _count++;
@@ -240,6 +246,7 @@ class ZipReader {
     final central = await source.read(centralOffset, centralSize);
     final data = ByteData.sublistView(central);
     final entries = <String, ZipEntry>{};
+    final all = <ZipEntry>[];
     var p = 0;
     for (var i = 0; i < count; i++) {
       if (p + _centralHeaderSize > central.length ||
@@ -271,7 +278,18 @@ class ZipReader {
         throw const ZipException('zip64 is not supported');
       }
       if (!entry.isDirectory) entries[entry.name] = entry;
+      all.add(entry);
       p = end + extraLength + commentLength;
+    }
+    // Files that share their bytes are how a small zip is made to unpack
+    // to far more than its size. No zip tool writes them.
+    all.sort((a, b) => a.localOffset.compareTo(b.localOffset));
+    for (var i = 1; i < all.length; i++) {
+      final before = all[i - 1];
+      if (before.localOffset + _localHeaderSize + before.compressedSize >
+          all[i].localOffset) {
+        throw const ZipException('Files in the zip overlap');
+      }
     }
     return ZipReader._(source, entries, inflate);
   }
@@ -283,6 +301,10 @@ class ZipReader {
   Future<Uint8List> read(ZipEntry entry) async {
     if (entry.flags & _encryptedFlag != 0) {
       throw ZipException('${entry.name} is encrypted');
+    }
+    if (entry.size > maxZipEntrySize ||
+        entry.compressedSize > maxZipEntrySize) {
+      throw ZipException('${entry.name} is too big');
     }
     final header = await _source.read(entry.localOffset, _localHeaderSize);
     final h = ByteData.sublistView(header);
@@ -309,7 +331,7 @@ class ZipReader {
           throw ZipException('${entry.name} is compressed');
         }
         try {
-          data = inflate(packed);
+          data = inflate(packed, entry.size);
         } catch (_) {
           throw ZipException('${entry.name} is damaged');
         }

@@ -117,26 +117,26 @@ class AndroidBackupPlatform implements BackupPlatform {
     if (reply == null) return null;
     final file = File(reply['path']! as String);
     final name = reply['name'] as String? ?? 'The file';
-    final input = await file.open();
+    RandomAccessFile? input;
     Future<void> close() async {
-      await input.close();
+      await input?.close();
       if (await file.exists()) await file.delete();
     }
 
     try {
+      input = await file.open();
       final zip = await ZipReader.open(
         FileZipSource(input),
         inflate: inflateRaw,
       );
       return OpenedBackup(backup: await Backup.read(zip), onClose: close);
-    } on ZipException {
+    } catch (e) {
+      // The copy is ours: never leave it behind.
       await close();
-      throw BackupException(BackupProblem.notABackup, fileName: name);
-    } on BackupException catch (e) {
-      await close();
-      throw e.withFileName(name);
-    } catch (_) {
-      await close();
+      if (e is ZipException) {
+        throw BackupException(BackupProblem.notABackup, fileName: name);
+      }
+      if (e is BackupException) throw e.withFileName(name);
       rethrow;
     }
   }

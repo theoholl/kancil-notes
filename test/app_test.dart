@@ -1086,9 +1086,12 @@ void main() {
   });
 }
 
+/// The checklist's items, leaving out its "Add item" line.
 Finder checklistFields() => find.descendant(
   of: find.byType(ChecklistBlockEditor),
-  matching: find.byType(TextField),
+  matching: find.byWidgetPredicate(
+    (w) => w is TextField && w.key != const Key('checklist-add-item'),
+  ),
 );
 
 List<Map<String, dynamic>> savedItems(MemoryNoteStore store, String id) {
@@ -1386,7 +1389,7 @@ void checklistTests() {
       );
     });
 
-    testWidgets('while editing, "Add item" adds an item with the cursor', (
+    testWidgets('while editing, typing in "Add item" adds items there', (
       tester,
     ) async {
       final addItem = find.byKey(const Key('checklist-add-item'));
@@ -1396,31 +1399,83 @@ void checklistTests() {
       expect(addItem, findsOneWidget);
 
       await tester.tap(addItem);
+      await tester.enterText(addItem, 'Bread');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.pumpAndSettle();
       expect(checklistFields(), findsNWidgets(2));
-      final second = tester.widget<TextField>(checklistFields().at(1));
-      expect(second.focusNode!.hasFocus, isTrue);
+      expect(find.text('Bread'), findsOneWidget);
+      // The line is empty again, with the cursor, for the next item.
+      final add = tester.widget<TextField>(addItem);
+      expect(add.controller!.text, isEmpty);
+      expect(add.focusNode!.hasFocus, isTrue);
 
-      // The new item is still empty, so another tap keeps to it.
-      await tester.tap(addItem);
-      await tester.pumpAndSettle();
-      expect(checklistFields(), findsNWidgets(2));
-      expect(second.focusNode!.hasFocus, isTrue);
-
-      await tester.enterText(checklistFields().at(1), 'Bread');
+      await tester.enterText(addItem, 'Eggs');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
       await waitForSave(tester);
       expect(savedItems(store, store.files.keys.single), [
         {'text': 'Milk', 'checked': false},
         {'text': 'Bread', 'checked': false},
+        {'text': 'Eggs', 'checked': false},
       ]);
 
-      // Reading the note, the row is gone.
+      // Enter on an empty line adds nothing.
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      expect(checklistFields(), findsNWidgets(3));
+
+      // Reading the note, the line is gone.
       FocusManager.instance.primaryFocus!.unfocus();
       await tester.pumpAndSettle();
       expect(addItem, findsNothing);
     });
 
-    testWidgets('"Add item" is a button for screen readers', (tester) async {
+    testWidgets('"Add item" fills a blank checklist first', (tester) async {
+      final addItem = find.byKey(const Key('checklist-add-item'));
+      await newChecklist(tester);
+      await tester.tap(addItem);
+      await tester.enterText(addItem, 'Milk');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await waitForSave(tester);
+      expect(checklistFields(), findsOneWidget);
+      expect(savedItems(store, store.files.keys.single), [
+        {'text': 'Milk', 'checked': false},
+      ]);
+    });
+
+    testWidgets('text left in "Add item" is kept as the cursor leaves', (
+      tester,
+    ) async {
+      final addItem = find.byKey(const Key('checklist-add-item'));
+      await newChecklist(tester);
+      await tester.enterText(checklistFields().first, 'Milk');
+      await tester.tap(addItem);
+      await tester.enterText(addItem, 'Bread');
+      FocusManager.instance.primaryFocus!.unfocus();
+      await waitForSave(tester);
+      expect(addItem, findsNothing);
+      expect(savedItems(store, store.files.keys.single), [
+        {'text': 'Milk', 'checked': false},
+        {'text': 'Bread', 'checked': false},
+      ]);
+    });
+
+    testWidgets('text left in "Add item" is kept when the note closes', (
+      tester,
+    ) async {
+      final addItem = find.byKey(const Key('checklist-add-item'));
+      await newChecklist(tester);
+      await tester.enterText(checklistFields().first, 'Milk');
+      await tester.tap(addItem);
+      await tester.enterText(addItem, 'Bread');
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(savedItems(store, store.files.keys.single), [
+        {'text': 'Milk', 'checked': false},
+        {'text': 'Bread', 'checked': false},
+      ]);
+    });
+
+    testWidgets('"Add item" is named for screen readers', (tester) async {
       final semantics = tester.ensureSemantics();
       await newChecklist(tester);
       expect(find.bySemanticsLabel('Add item'), findsOneWidget);

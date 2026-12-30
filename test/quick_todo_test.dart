@@ -421,6 +421,25 @@ void main() {
     expect(savedTasks(store), [('Water plants', false), ('Post card', true)]);
   });
 
+  testWidgets('Clear leaves a task ticked a moment ago', (tester) async {
+    final store = storeWithTodo([('Water plants', false), ('Post card', true)]);
+    await tester.pumpWidget(KancilApp(store: store));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Show 1 done'));
+    await tester.pumpAndSettle();
+    // Still in the open list for a moment, not under the done ones.
+    await tester.tap(checkboxOf('Water plants'));
+    await tester.pump();
+    await tester.tap(find.text('Clear'));
+    await tester.pump();
+    expect(find.text('1 task cleared'), findsOneWidget);
+    expect(find.text('Water plants'), findsOneWidget);
+    await tester.pump(QuickTodoCard.linger + QuickTodoCard.fade);
+    await waitForSave(tester);
+    expect(savedTasks(store), [('Water plants', true)]);
+  });
+
   testWidgets('shows the done tasks, and unticks one', (tester) async {
     final store = storeWithTodo([('Water plants', false), ('Post card', true)]);
     await tester.pumpWidget(KancilApp(store: store));

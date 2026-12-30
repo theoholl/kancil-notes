@@ -180,15 +180,21 @@ class QuickTodo extends ChangeNotifier {
     return [(index, item)];
   }
 
-  /// Takes the ticked tasks out of the list. Returns what [restore] needs
-  /// to put them back.
-  List<(int, ChecklistItem)> clearDone() {
+  /// Takes the ticked tasks out of the list, except those [keep] holds
+  /// on to. Returns what [restore] needs to put them back.
+  List<(int, ChecklistItem)> clearDone({
+    bool Function(ChecklistItem item)? keep,
+  }) {
     final list = _list;
     if (list == null) return const [];
     final removed = <(int, ChecklistItem)>[];
     for (var i = 0; i < list.items.length; i++) {
       final item = list.items[i];
-      if (item.checked && item.text.trim().isNotEmpty) removed.add((i, item));
+      if (item.checked &&
+          item.text.trim().isNotEmpty &&
+          !(keep?.call(item) ?? false)) {
+        removed.add((i, item));
+      }
     }
     if (removed.isEmpty) return const [];
     list.items.removeWhere((i) => removed.any((r) => identical(r.$2, i)));

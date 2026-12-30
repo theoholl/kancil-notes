@@ -108,6 +108,8 @@ class FetchNoteOverlayState extends State<FetchNoteOverlay>
   @override
   void dispose() {
     _ticker.dispose();
+    // Let anyone waiting on [bringBack] carry on.
+    _onUnfolded?.call();
     _done?.complete();
     super.dispose();
   }

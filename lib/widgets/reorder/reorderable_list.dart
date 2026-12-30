@@ -1,9 +1,10 @@
 // Copyright 2014 The Flutter Authors. All rights reserved.
+// SPDX-License-Identifier: BSD-3-Clause
 // Use of this source code is governed by a BSD-style license that can be
-// found in the LICENSE file.
+// found in LICENSES/BSD-3-Clause.txt.
 //
 // Kancil: a copy of Flutter 3.50.3's widgets/reorderable_list.dart, under
-// its BSD license (see LICENSE-flutter in this folder). The only change is
+// its BSD license. The only change is
 // in SliverReorderableListState._dragUpdateItems, marked "Kancil change":
 // a dragged item now passes a neighbour as soon as its leading edge
 // crosses the neighbour's middle, in both directions. Flutter's version

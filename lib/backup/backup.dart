@@ -115,6 +115,11 @@ class BackupContents {
   final int? bytes;
 }
 
+/// The most note text a backup may hold, all notes together. Notes are
+/// read into memory before restoring, unlike pictures. A lifetime of notes
+/// is a few megabytes.
+const maxBackupNotesSize = 256 << 20;
+
 /// Whether [id] can be a note's file name. Anything else in a backup (for
 /// example a name that climbs out of the notes folder) is ignored.
 bool isNoteId(String id) => RegExp(r'^[A-Za-z0-9_-]{1,128}$').hasMatch(id);
@@ -379,6 +384,7 @@ class Backup {
     final notes = <Note>[];
     final images = <String, ZipEntry>{};
     var unreadable = 0;
+    var notesSize = 0;
     for (final MapEntry(key: name, value: entry) in zip.entries.entries) {
       if (!name.startsWith(notesFolder)) continue;
       final path = name.substring(notesFolder.length);
@@ -389,6 +395,10 @@ class Backup {
       if (path.contains('/') || !path.endsWith('.json')) continue;
       final id = path.substring(0, path.length - '.json'.length);
       if (!isNoteId(id)) continue;
+      notesSize += entry.size;
+      if (notesSize > maxBackupNotesSize) {
+        throw const BackupException(BackupProblem.notABackup);
+      }
       Note? note;
       try {
         note = decodeNote(id, utf8.decode(await zip.read(entry)));

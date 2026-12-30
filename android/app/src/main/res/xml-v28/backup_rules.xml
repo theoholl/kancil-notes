@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Kancil, a free and open source note app.
+     Copyright (C) 2026 The Kancil authors.
+     SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- The same as data_extraction_rules.xml, for Android 9 to 11:
+     everything moves to a new phone in a direct transfer, nothing goes to
+     the cloud backup. requireFlags only exists from Android 9, so older
+     versions use xml/backup_rules.xml. -->
+<full-backup-content>
+    <include domain="root" path="." requireFlags="deviceToDeviceTransfer"/>
+</full-backup-content>

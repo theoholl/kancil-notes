@@ -244,26 +244,16 @@ class _NoteScreenState extends State<NoteScreen> {
     _formatTarget.value = null;
     final index = _editor.removeBlock(block);
     if (index < 0) return;
-    _messenger.hideCurrentSnackBar();
-    _messenger.showSnackBar(
-      SnackBar(
-        content: Text(
-          block is ImageBlock && block.images.length == 1
-              ? 'Picture deleted'
-              : 'Block deleted',
-        ),
-        // Goes away by itself, unless a screen reader needs time to
-        // reach Undo.
-        persist: keepUndoBar(context),
-        showCloseIcon: keepUndoBar(context),
-        duration: const Duration(seconds: 4),
-        action: SnackBarAction(
-          label: 'Undo',
-          onPressed: () {
-            if (mounted) _editor.insertBlock(block, index);
-          },
-        ),
-      ),
+    showUndoBar(
+      context,
+      block is ImageBlock && block.images.length == 1
+          ? 'Picture deleted'
+          : 'Block deleted',
+      () {
+        if (mounted) _editor.insertBlock(block, index);
+      },
+      duration: const Duration(seconds: 4),
+      messenger: _messenger,
     );
   }
 

@@ -733,29 +733,16 @@ class _ImageViewerState extends State<ImageViewer> {
     if (!widget.block.removeImage(index)) return;
     widget.onChanged();
     setState(() => _index = index.clamp(0, _images.length - 1));
-    final messenger = ScaffoldMessenger.of(context);
-    messenger.hideCurrentSnackBar();
-    messenger.showSnackBar(
-      SnackBar(
-        content: const Text('Picture removed'),
-        persist: keepUndoBar(context),
-        showCloseIcon: keepUndoBar(context),
-        duration: const Duration(seconds: 4),
-        action: SnackBarAction(
-          label: 'Undo',
-          onPressed: () {
-            widget.block.images.insert(
-              index.clamp(0, widget.block.images.length),
-              item,
-            );
-            widget.onChanged();
-            if (!mounted) return;
-            setState(() => _index = index);
-            _pages.jumpToPage(index);
-          },
-        ),
-      ),
-    );
+    showUndoBar(context, 'Picture removed', () {
+      widget.block.images.insert(
+        index.clamp(0, widget.block.images.length),
+        item,
+      );
+      widget.onChanged();
+      if (!mounted) return;
+      setState(() => _index = index);
+      _pages.jumpToPage(index);
+    }, duration: const Duration(seconds: 4));
   }
 
   @override

@@ -275,19 +275,7 @@ class _NotesListScreenState extends State<NotesListScreen>
   Future<void> _carryAway(Note note) async {
     final id = note.id;
     if (!_isPending(id) || !mounted) return;
-    final messenger = ScaffoldMessenger.of(context);
-    messenger.hideCurrentSnackBar();
-    final bar = messenger.showSnackBar(
-      SnackBar(
-        content: const Text('Note deleted'),
-        // Goes away by itself, unless a screen reader needs time to
-        // reach Undo.
-        persist: keepUndoBar(context),
-        showCloseIcon: keepUndoBar(context),
-        duration: const Duration(seconds: 5),
-        action: SnackBarAction(label: 'Undo', onPressed: () => _undo(note)),
-      ),
-    );
+    final bar = showUndoBar(context, 'Note deleted', () => _undo(note));
     unawaited(
       bar.closed.then((_) {
         if (_isPending(id)) unawaited(_deleteForGood(id));

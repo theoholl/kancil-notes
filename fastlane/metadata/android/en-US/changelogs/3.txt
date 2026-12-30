@@ -1,0 +1,4 @@
+- Type new checklist items right in the "Add item" line, as on the home to-do card
+- Safer opening of shared Kancil files
+- Notes stay out of Android's cloud backup, but still move to a new phone
+- Fixes for small bugs in the notes list, tables, pictures, backups and the to-do card

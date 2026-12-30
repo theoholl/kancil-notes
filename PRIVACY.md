@@ -25,8 +25,8 @@ Your notes only leave Kancil when you choose to move them:
   example your phone's storage or a cloud drive you use. That place's own
   privacy terms then apply to the file.
 - **Moving to a new phone:** when you set up a new phone and copy your
-  apps from the old one, by cable or Wi-Fi, Android copies Kancil's notes
-  along. Kancil never lets Android put them in your Google account's
+  apps from the old one, by cable or Wi-Fi, Android 9 and later copy
+  Kancil's notes along. Kancil never lets Android put them in your Google account's
   cloud backup.
 - **Sharing a note:** when you share a note, Android's share sheet sends it
   to the app you pick, such as a chat app.

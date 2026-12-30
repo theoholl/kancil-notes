@@ -2,9 +2,14 @@
 <!-- Kancil, a free and open source note app.
      Copyright (C) 2026 The Kancil authors.
      SPDX-License-Identifier: GPL-3.0-or-later -->
-<!-- The same as data_extraction_rules.xml, for Android 11 and older:
-     everything moves to a new phone in a direct transfer, nothing goes to
-     the cloud backup. -->
+<!-- For Android 7 and 8, which can't tell a phone-to-phone transfer from
+     the cloud backup (requireFlags came in Android 9, see
+     xml-v28/backup_rules.xml). Nothing is copied, so notes never reach
+     the cloud backup, as the privacy policy says. -->
 <full-backup-content>
-    <include domain="root" path="." requireFlags="deviceToDeviceTransfer"/>
+    <exclude domain="root" path="."/>
+    <exclude domain="file" path="."/>
+    <exclude domain="database" path="."/>
+    <exclude domain="sharedpref" path="."/>
+    <exclude domain="external" path="."/>
 </full-backup-content>

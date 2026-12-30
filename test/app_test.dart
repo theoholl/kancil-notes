@@ -24,6 +24,7 @@ import 'package:kancil/widgets/blocks/styled_text_controller.dart';
 import 'package:kancil/models/inline_styles.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:kancil/editing/note_editor.dart';
 
 /// The text fields of text blocks, in order.
 Finder blockFields() => find.descendant(
@@ -40,7 +41,7 @@ List<String> savedTexts(MemoryNoteStore store, String id) {
 }
 
 Future<void> waitForSave(WidgetTester tester) async {
-  await tester.pump(NoteScreen.saveDelay + const Duration(milliseconds: 50));
+  await tester.pump(NoteEditor.saveDelay + const Duration(milliseconds: 50));
   await tester.pumpAndSettle();
 }
 

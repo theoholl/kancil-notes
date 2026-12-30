@@ -129,11 +129,7 @@ class AndroidBackupPlatform implements BackupPlatform {
         FileZipSource(input),
         inflate: inflateRaw,
       );
-      return OpenedBackup(
-        fileName: name,
-        backup: await Backup.read(zip),
-        onClose: close,
-      );
+      return OpenedBackup(backup: await Backup.read(zip), onClose: close);
     } catch (e) {
       // The copy is ours: never leave it behind.
       await close();

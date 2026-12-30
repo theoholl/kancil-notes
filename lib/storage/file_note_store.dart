@@ -30,9 +30,6 @@ class FileNoteStore implements NoteStore {
   /// Numbers temporary files, so that each write has its own.
   static int _tempCount = 0;
 
-  @override
-  String get location => directory.path;
-
   File _file(String id) =>
       File('${directory.path}${Platform.pathSeparator}$id.json');
 

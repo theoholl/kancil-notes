@@ -15,9 +15,6 @@ class MemoryNoteStore implements NoteStore {
   final Map<String, Uint8List> images = {};
 
   @override
-  String get location => 'memory';
-
-  @override
   Future<List<Note>> listNotes() async => sortByUpdated(
     files.entries.map((e) => decodeNote(e.key, e.value)).whereType<Note>(),
   );

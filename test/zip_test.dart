@@ -13,6 +13,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kancil/backup/zip.dart';
 import 'package:kancil/backup/zip_io.dart';
 
+import 'support/memory_zip.dart';
+
 Future<Uint8List> zipOf(Map<String, List<int>> files) async {
   final sink = MemoryZipSink();
   final zip = ZipWriter(sink);

@@ -23,9 +23,8 @@ class SavedBackup {
 
 /// A backup file that the person picked and that Kancil could read.
 class OpenedBackup {
-  OpenedBackup({required this.fileName, required this.backup, this._onClose});
+  OpenedBackup({required this.backup, this._onClose});
 
-  final String fileName;
   final Backup backup;
   final Future<void> Function()? _onClose;
   bool _closed = false;

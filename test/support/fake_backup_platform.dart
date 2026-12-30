@@ -12,6 +12,8 @@ import 'package:kancil/backup/zip_io.dart';
 import 'package:kancil/models/note.dart';
 import 'package:kancil/storage/note_store.dart';
 
+import 'memory_zip.dart';
+
 /// Saves and opens backups in memory, as if the person picked a place.
 class FakeBackupPlatform implements BackupPlatform {
   /// The last backup saved, as the bytes of its file.
@@ -132,7 +134,6 @@ class FakeBackupPlatform implements BackupPlatform {
         inflate: inflateRaw,
       );
       return OpenedBackup(
-        fileName: openName,
         backup: await Backup.read(zip),
         onClose: () async => closed++,
       );

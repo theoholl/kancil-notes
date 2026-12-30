@@ -28,9 +28,6 @@ class LocalStorageNoteStore implements NoteStore {
   final SharedPreferences _prefs;
 
   @override
-  String get location => 'browser storage';
-
-  @override
   Future<List<Note>> listNotes() async {
     final notes = <Note>[];
     for (final key in _prefs.getKeys()) {

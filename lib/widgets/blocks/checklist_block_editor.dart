@@ -4,7 +4,6 @@
 // Licensed under the GNU General Public License, version 3 or (at your
 // option) any later version. See LICENSE.
 
-import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart'
     hide ReorderableList, ReorderableDragStartListener;
@@ -13,8 +12,7 @@ import '../../models/block.dart';
 import '../reorder/item_grip.dart';
 import '../reorder/reorderable_list.dart';
 import '../undo_bar.dart';
-import 'lifted.dart';
-import 'tap_to_edit.dart';
+import 'checklist_row.dart';
 
 /// Edits a checklist block: one row per item, each with a checkbox and its
 /// own standard text field.
@@ -289,55 +287,36 @@ class _ChecklistBlockEditorState extends State<ChecklistBlockEditor> {
         setState(() => widget.block.moveItem(from, to));
         widget.onChanged();
       },
-      proxyDecorator: (child, index, animation) => AnimatedBuilder(
-        animation: animation,
-        builder: (context, child) => DecoratedBox(
-          decoration: liftedDecoration(
-            context,
-            Curves.easeOut.transform(animation.value),
-          ),
-          child: child,
-        ),
-        child: Material(type: MaterialType.transparency, child: child),
-      ),
+      proxyDecorator: liftedProxyDecorator,
       itemBuilder: (context, i) {
         final item = _items[i];
-        return ClipRRect(
+        return SwipeToDelete(
           key: ValueKey(item.id),
-          // A swiped item stays inside the block.
-          borderRadius: BorderRadius.circular(12),
-          child: Dismissible(
-            key: ValueKey(item.id),
-            // Only while the checklist is being edited, so a note being
-            // read or scrolled through can't lose an item.
-            direction: _editing
-                ? DismissDirection.horizontal
-                : DismissDirection.none,
-            onDismissed: (_) => _delete(item),
-            background: swipeToDeleteBackground(context, Alignment.centerLeft),
-            secondaryBackground: swipeToDeleteBackground(
-              context,
-              Alignment.centerRight,
-            ),
-            child: _ItemRow(
-              index: i,
-              count: _items.length,
-              editing: _editing,
-              item: item,
-              controller: _controller(item),
-              focusNode: _focusNode(item),
-              onChecked: (value) {
-                setState(() => item.checked = value);
-                widget.onChanged();
-              },
-              onChanged: (value) {
-                item.text = value;
-                widget.onChanged();
-              },
-              onSubmitted: () => _onSubmitted(item),
-              onDelete: () => _delete(item),
-              onMove: (move) => _move(item, move),
-            ),
+          dismissKey: ValueKey(item.id),
+          // Only while the checklist is being edited, so a note being
+          // read or scrolled through can't lose an item.
+          enabled: _editing,
+          onDismissed: () => _delete(item),
+          child: ChecklistRow(
+            dragIndex: i,
+            count: _items.length,
+            noun: 'item',
+            hint: 'List item',
+            gripEmphasized: _editing,
+            item: item,
+            controller: _controller(item),
+            focusNode: _focusNode(item),
+            onChecked: (value) {
+              setState(() => item.checked = value);
+              widget.onChanged();
+            },
+            onChanged: (value) {
+              item.text = value;
+              widget.onChanged();
+            },
+            onSubmitted: () => _onSubmitted(item),
+            onDelete: () => _delete(item),
+            onMove: (move) => _move(item, move),
           ),
         );
       },
@@ -399,113 +378,6 @@ class _AddItemRow extends StatelessWidget {
             onEditingComplete: () {},
           ),
         ),
-      ],
-    );
-  }
-}
-
-class _ItemRow extends StatelessWidget {
-  const _ItemRow({
-    required this.index,
-    required this.count,
-    required this.editing,
-    required this.item,
-    required this.controller,
-    required this.focusNode,
-    required this.onChecked,
-    required this.onChanged,
-    required this.onSubmitted,
-    required this.onDelete,
-    required this.onMove,
-  });
-
-  final int index;
-
-  /// How many items the checklist has.
-  final int count;
-
-  /// Whether the checklist is being edited; its grips stand out.
-  final bool editing;
-  final ChecklistItem item;
-  final TextEditingController controller;
-  final FocusNode focusNode;
-  final ValueChanged<bool> onChecked;
-  final ValueChanged<String> onChanged;
-  final VoidCallback onSubmitted;
-
-  /// Deletes the item. A swipe does it too, but screen readers and Switch
-  /// Access need a named action instead.
-  final VoidCallback onDelete;
-
-  /// Moves the item, for screen readers and Switch Access.
-  final ValueChanged<ItemMove> onMove;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final style = theme.textTheme.bodyLarge;
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // Names the item it ticks, for screen readers.
-        ValueListenableBuilder(
-          valueListenable: controller,
-          builder: (context, value, child) => Semantics(
-            label: value.text.trim().isEmpty ? 'Empty item' : value.text,
-            customSemanticsActions: {
-              if (index > 0) ...{
-                const CustomSemanticsAction(label: 'Move to top'): () =>
-                    onMove(ItemMove.top),
-                const CustomSemanticsAction(label: 'Move up'): () =>
-                    onMove(ItemMove.up),
-              },
-              if (index < count - 1) ...{
-                const CustomSemanticsAction(label: 'Move down'): () =>
-                    onMove(ItemMove.down),
-                const CustomSemanticsAction(label: 'Move to bottom'): () =>
-                    onMove(ItemMove.bottom),
-              },
-              const CustomSemanticsAction(label: 'Delete item'): onDelete,
-            },
-            child: child,
-          ),
-          child: Checkbox(
-            value: item.checked,
-            onChanged: (value) => onChecked(value ?? false),
-          ),
-        ),
-        Expanded(
-          child: TapToEdit(
-            focusNode: focusNode,
-            controller: controller,
-            child: TextField(
-              controller: controller,
-              focusNode: focusNode,
-              // Wraps long items, but Enter adds a new item instead of a line.
-              maxLines: null,
-              keyboardType: TextInputType.text,
-              textInputAction: TextInputAction.next,
-              textCapitalization: TextCapitalization.sentences,
-              style: item.checked
-                  ? style?.copyWith(
-                      decoration: TextDecoration.lineThrough,
-                      color: theme.colorScheme.onSurfaceVariant,
-                    )
-                  : style,
-              decoration: const InputDecoration(
-                hintText: 'List item',
-                border: InputBorder.none,
-                isDense: true,
-                contentPadding: EdgeInsets.fromLTRB(0, 12, 4, 12),
-              ),
-              onChanged: onChanged,
-              onSubmitted: (_) => onSubmitted(),
-              // Keep the keyboard open; focus moves to the new item.
-              onEditingComplete: () {},
-            ),
-          ),
-        ),
-        ItemGrip(index: index, emphasized: editing),
       ],
     );
   }

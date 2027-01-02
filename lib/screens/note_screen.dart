@@ -403,11 +403,26 @@ class _NoteScreenState extends State<NoteScreen> {
           ),
           const SizedBox(width: 8),
         ],
-        IconButton.filledTonal(
-          tooltip: 'Delete note',
+        // Deleting the whole note sits in a menu, spelled out in red, so
+        // that the only bare trash can in the title bar is the one that
+        // deletes a block while editing.
+        PopupMenuButton<VoidCallback>(
+          tooltip: 'Note options',
           style: _roundButtonStyle(),
-          icon: const Icon(Icons.delete_outline),
-          onPressed: _deleteNote,
+          icon: const Icon(Icons.more_vert),
+          onSelected: (action) => action(),
+          itemBuilder: (context) {
+            final error = Theme.of(context).colorScheme.error;
+            return [
+              PopupMenuItem(
+                value: _deleteNote,
+                child: ListTile(
+                  leading: Icon(Icons.delete_outline, color: error),
+                  title: Text('Delete note', style: TextStyle(color: error)),
+                ),
+              ),
+            ];
+          },
         ),
         const SizedBox(width: 8),
       ];

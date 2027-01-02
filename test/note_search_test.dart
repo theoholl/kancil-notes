@@ -112,6 +112,17 @@ void main() {
     expect(hit.snippet!.substring(start, end), 'mouse');
   });
 
+  test('does not match the "Untitled" placeholder', () {
+    final picturesOnly = note('', [
+      ImageBlock(images: [ImageItem(file: 'b.jpg')]),
+    ]);
+    final untitledTrip = note('Untitled trip', const []);
+    expect(picturesOnly.displayTitle, 'Untitled');
+    final found = searchNotes([picturesOnly, untitledTrip, recipe], 'untitled');
+    expect(found.map((h) => h.note), [untitledTrip]);
+    expect(searchNotes([picturesOnly], 'titled'), isEmpty);
+  });
+
   test('folding keeps every character in place', () {
     const text = 'İstanbul Crème Ñandú';
     expect(foldForSearch(text).length, text.length);

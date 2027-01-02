@@ -81,13 +81,21 @@ class Note {
   /// The text of every block, line by line, for titles and previews.
   Iterable<String> get _lines => blocks.expand((b) => b.previewLines);
 
-  /// The title, or else the first line of text, for the notes list.
-  String get displayTitle {
+  /// The title, or else the first line of text. Empty when the note has
+  /// neither, such as a note with only pictures.
+  String get textTitle {
     if (title.trim().isNotEmpty) return title.trim();
     for (final line in _lines) {
       if (line.trim().isNotEmpty) return line.trim();
     }
-    return 'Untitled';
+    return '';
+  }
+
+  /// The title, or else the first line of text, for the notes list. A
+  /// note with neither shows "Untitled".
+  String get displayTitle {
+    final text = textTitle;
+    return text.isEmpty ? 'Untitled' : text;
   }
 
   /// What the notes list shows under the title: one line per block with

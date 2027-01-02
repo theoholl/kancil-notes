@@ -36,33 +36,64 @@ class QuickTodo extends ChangeNotifier {
   Note? get note => _editor?.note;
 
   /// Starts showing [note], as read from the store (null if there is none).
-  /// Changes not saved yet to the note shown before are lost, so [flush]
-  /// first.
+  /// Call [flush] first.
+  ///
+  /// Tasks on the card that [note] lacks stay, at the end of its list:
+  /// they were added while the store was being read or written, as in a
+  /// restore, which only ever adds tasks to the list.
   void load(Note? note) {
-    if (note != null && identical(note, this.note)) return;
-    _editor?.dispose();
-    _editor = note == null
-        ? null
-        : NoteEditor(store: store, note: note, onSaveError: onSaveError);
-    notifyListeners();
+    final before = _editor;
+    if (note != null && identical(note, before?.note)) return;
+    if (note == null) {
+      // A list made while the store was read isn't saved yet: keep it.
+      if (before != null && tasks.isNotEmpty) return;
+      before?.dispose();
+      _editor = null;
+      return notifyListeners();
+    }
+    final have = {for (final t in _tasksIn(note)) t.text.trim()};
+    final kept = [
+      for (final t in tasks)
+        if (!have.contains(t.text.trim())) t,
+    ];
+    if (before != null && before.note.id != note.id) {
+      // Another note takes over: drop this one, and remove it should it
+      // have been saved, once a save still running has finished.
+      before.markDeleted();
+      final gone = before.flush().then((_) => store.delete(before.note.id));
+      unawaited(gone.catchError((Object _) {}).whenComplete(before.dispose));
+    } else {
+      before?.dispose();
+    }
+    _editor = _editorFor(note);
+    if (kept.isEmpty) return notifyListeners();
+    kept.forEach(_append);
+    _changed();
   }
 
+  NoteEditor _editorFor(Note note) =>
+      NoteEditor(store: store, note: note, onSaveError: onSaveError);
+
   /// The checklist that holds the tasks, if there is one.
-  ChecklistBlock? get _list {
+  ChecklistBlock? get _list => _listIn(note);
+
+  static ChecklistBlock? _listIn(Note? note) {
     for (final b in note?.blocks ?? const <Block>[]) {
       if (b is ChecklistBlock) return b;
     }
     return null;
   }
 
+  static List<ChecklistItem> _tasksIn(Note? note) => [
+    for (final i in _listIn(note)?.items ?? const <ChecklistItem>[])
+      if (i.text.trim().isNotEmpty) i,
+  ];
+
   /// Every item of the list, in order, blank ones too.
   List<ChecklistItem> get items => _list?.items ?? const [];
 
   /// The tasks, ticked or not, without blank lines.
-  List<ChecklistItem> get tasks => [
-    for (final i in _list?.items ?? const <ChecklistItem>[])
-      if (i.text.trim().isNotEmpty) i,
-  ];
+  List<ChecklistItem> get tasks => _tasksIn(note);
 
   /// The tasks not ticked yet.
   List<ChecklistItem> get open => [
@@ -96,21 +127,28 @@ class QuickTodo extends ChangeNotifier {
     final trimmed = text.trim();
     if (trimmed.isEmpty) return null;
     if (note == null) load(Note.quickTodo());
-    var list = _list;
+    final added = _append(ChecklistItem(text: trimmed));
+    _changed();
+    return added;
+  }
+
+  /// Puts [item] at the end of the note's list, and returns the item that
+  /// holds it. A checklist always has an item, so a blank
+  /// one at the end takes [item]'s text and tick instead.
+  ChecklistItem _append(ChecklistItem item) {
+    final list = _list;
     if (list == null) {
-      list = ChecklistBlock(items: []);
-      note!.insertBlock(list);
+      note!.insertBlock(ChecklistBlock(items: [item]));
+      return item;
     }
-    final item = ChecklistItem(text: trimmed);
-    // A checklist always has an item; reuse a blank one at the end.
     final last = list.items.last;
     if (last.text.trim().isEmpty && !last.checked) {
-      last.text = trimmed;
-      _changed();
+      last
+        ..text = item.text
+        ..checked = item.checked;
       return last;
     }
     list.items.add(item);
-    _changed();
     return item;
   }
 

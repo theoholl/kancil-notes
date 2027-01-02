@@ -4,19 +4,38 @@
 // Licensed under the GNU General Public License, version 3 or (at your
 // option) any later version. See LICENSE.
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kancil/backup/backup.dart';
+import 'package:kancil/backup/zip.dart';
 import 'package:kancil/editing/note_editor.dart';
+import 'package:kancil/editing/quick_todo.dart';
 import 'package:kancil/main.dart';
 import 'package:kancil/models/block.dart';
 import 'package:kancil/models/note.dart';
 import 'package:kancil/storage/note_store.dart';
 import 'package:kancil/widgets/quick_todo_card.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
+import 'support/fake_backup_platform.dart';
 import 'support/memory_note_store.dart';
+import 'support/memory_zip.dart';
+
+/// A store whose reads of every note wait while [gate] is set, as a slow
+/// phone's would.
+class SlowStore extends MemoryNoteStore {
+  Completer<void>? gate;
+
+  @override
+  Future<List<Note>> listNotes() async {
+    await gate?.future;
+    return super.listNotes();
+  }
+}
 
 /// The saved to-do note's tasks, as text and whether each is ticked.
 List<(String, bool)> savedTasks(MemoryNoteStore store) {
@@ -539,5 +558,97 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byTooltip('Open as a note'), findsNothing);
     expect(find.byIcon(Icons.open_in_full), findsNothing);
+  });
+
+  group('tasks added while the list is read again stay', () {
+    test('when the saved list is the same note', () async {
+      final store = storeWithTodo([('Water plants', false)]);
+      final todo = QuickTodo(store: store);
+      todo.load(await store.load('todo'));
+      await todo.flush();
+      todo.add('Call Ibu');
+      // Read again, as after a restore, before the new task was saved.
+      todo.load(await store.load('todo'));
+      expect(todo.note!.id, 'todo');
+      expect(
+        [for (final t in todo.tasks) t.text],
+        ['Water plants', 'Call Ibu'],
+      );
+      await todo.flush();
+      expect(savedTasks(store), [('Water plants', false), ('Call Ibu', false)]);
+      todo.dispose();
+    });
+
+    test('when the saved list is another note', () async {
+      final store = MemoryNoteStore();
+      final todo = QuickTodo(store: store);
+      todo.load(null);
+      todo.add('Call Ibu');
+      await todo.flush();
+      final made = todo.note!.id;
+      // A restore brings a list of its own.
+      final restored = storeWithTodo([('Buy rice', true)]);
+      store.files['todo'] = restored.files['todo']!;
+      todo.load(await store.load('todo'));
+      await todo.flush();
+      await pumpEventQueue();
+      expect(todo.note!.id, 'todo');
+      expect(store.files.containsKey(made), isFalse);
+      expect(savedTasks(store), [('Buy rice', true), ('Call Ibu', false)]);
+      todo.dispose();
+    });
+
+    test('when nothing is saved yet', () async {
+      final store = MemoryNoteStore();
+      final todo = QuickTodo(store: store);
+      todo.add('Call Ibu');
+      todo.load(null);
+      expect([for (final t in todo.tasks) t.text], ['Call Ibu']);
+      todo.dispose();
+    });
+
+    test('but a list read again keeps no task twice', () async {
+      final store = storeWithTodo([('Water plants', false)]);
+      final todo = QuickTodo(store: store);
+      todo.load(await store.load('todo'));
+      todo.load(await store.load('todo'));
+      expect([for (final t in todo.tasks) t.text], ['Water plants']);
+      todo.dispose();
+    });
+
+    testWidgets('in a restore of a file Kancil was opened with', (
+      tester,
+    ) async {
+      SharedPreferences.setMockInitialValues({});
+      final store = SlowStore()
+        ..files.addAll(storeWithTodo([('Water plants', false)]).files);
+      final sink = MemoryZipSink();
+      await writeBackup(storeWithTodo([('Buy rice', false)]), ZipWriter(sink));
+      final platform = FakeBackupPlatform();
+      await tester.pumpWidget(KancilApp(store: store, backup: platform));
+      await tester.pumpAndSettle();
+
+      platform.openWith(sink.bytes, name: 'backup.kancil');
+      await tester.pumpAndSettle();
+      expect(find.text('Restore this backup?'), findsOneWidget);
+      // The restore reads the notes slowly; a task is added meanwhile.
+      final gate = store.gate = Completer<void>();
+      await tester.tap(find.widgetWithText(FilledButton, 'Restore'));
+      await tester.pumpAndSettle();
+      await addTask(tester, 'Call Ibu');
+      store.gate = null;
+      gate.complete();
+      await tester.pumpAndSettle();
+      await waitForSave(tester);
+
+      for (final text in ['Water plants', 'Buy rice', 'Call Ibu']) {
+        expect(find.text(text), findsOneWidget);
+      }
+      expect(savedTasks(store), [
+        ('Water plants', false),
+        ('Buy rice', false),
+        ('Call Ibu', false),
+      ]);
+    });
   });
 }

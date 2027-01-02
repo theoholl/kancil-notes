@@ -10,8 +10,7 @@ import 'dart:math' as math;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../backup/backup.dart'
-    show BackupException, RestoreResult, restoreBackup;
+import '../backup/backup.dart' show RestoreResult, restoreBackup;
 import '../backup/backup_history.dart';
 import '../backup/backup_platform.dart';
 import '../editing/quick_todo.dart';
@@ -518,30 +517,31 @@ class _NotesListScreenState extends State<NotesListScreen>
     if (mounted && identical(_move, move)) setState(() => _move = null);
   }
 
-  Widget _content(List<Note>? notes) {
-    return _error != null && notes == null
-        ? Center(
-            child: Padding(
-              padding: const EdgeInsets.all(32),
-              child: Text(
-                'Could not read your notes.\n$_error',
-                textAlign: TextAlign.center,
-              ),
-            ),
-          )
-        : notes == null
-        ? const Center(child: CircularProgressIndicator())
-        : notes.isEmpty
-        ? _EmptyState(
-            mascotKey: _restingKancil,
-            top: _TodoBlock(
-              onSearch: _onSearch,
-              onBackup: _onBackup,
-              child: _todoCard(),
-            ),
-          )
-        : _list(notes);
-  }
+  Widget _content(List<Note>? notes) => switch (_stateOf(notes)) {
+    _HomeState.error => Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Text(
+          'Could not read your notes.\n$_error',
+          textAlign: TextAlign.center,
+        ),
+      ),
+    ),
+    _HomeState.loading => const Center(child: CircularProgressIndicator()),
+    _HomeState.empty => _emptyState(),
+    _HomeState.list => _list(notes!),
+  };
+
+  /// The home screen with no notes: the to-do list, and Kancil resting.
+  Widget _emptyState({bool hideMascot = false}) => _EmptyState(
+    mascotKey: _restingKancil,
+    hideMascot: hideMascot,
+    top: _TodoBlock(
+      onSearch: _onSearch,
+      onBackup: _onBackup,
+      child: _todoCard(),
+    ),
+  );
 
   Widget _todoCard() => QuickTodoCard(todo: _todo);
 
@@ -653,30 +653,23 @@ class _NotesListScreenState extends State<NotesListScreen>
     );
   }
 
-  /// Which of [_content]'s states is showing, so a change between them
-  /// cross-fades instead of jumping.
-  String _state(List<Note>? notes) => _error != null && notes == null
-      ? 'error'
+  /// Which of [_content]'s states is showing. It keys the content, so a
+  /// change between them cross-fades instead of jumping.
+  _HomeState _stateOf(List<Note>? notes) => _error != null && notes == null
+      ? _HomeState.error
       : notes == null
-      ? 'loading'
+      ? _HomeState.loading
       : notes.isEmpty
-      ? 'empty'
-      : 'list';
+      ? _HomeState.empty
+      : _HomeState.list;
 
   Widget _body(List<Note>? notes) {
     if (_wakingUp && notes != null && notes.isNotEmpty) {
       return WakeUpTransition(
         fromKey: _restingKancil,
         toKey: _greetingKancil,
-        emptyState: ({required hideMascot}) => _EmptyState(
-          mascotKey: _restingKancil,
-          hideMascot: hideMascot,
-          top: _TodoBlock(
-            onSearch: _onSearch,
-            onBackup: _onBackup,
-            child: _todoCard(),
-          ),
-        ),
+        emptyState: ({required hideMascot}) =>
+            _emptyState(hideMascot: hideMascot),
         list: ({required hideMascot}) => _list(notes, hideMascot: hideMascot),
         onDone: () => setState(() => _wakingUp = false),
       );
@@ -685,7 +678,10 @@ class _NotesListScreenState extends State<NotesListScreen>
       duration: const Duration(milliseconds: 250),
       switchInCurve: Curves.easeOut,
       switchOutCurve: Curves.easeIn,
-      child: KeyedSubtree(key: ValueKey(_state(notes)), child: _content(notes)),
+      child: KeyedSubtree(
+        key: ValueKey(_stateOf(notes)),
+        child: _content(notes),
+      ),
     );
   }
 
@@ -728,22 +724,25 @@ class _NotesListScreenState extends State<NotesListScreen>
     if (!mounted) return;
     // A restore that failed halfway closes without a result, but keeps
     // the notes restored so far: show them too.
-    final animate = !MediaQuery.disableAnimationsOf(context);
     await _reload(withTodo: true);
     if (result == null || !mounted) return;
-    // Notes coming back to an empty list get the same welcome as a first
-    // note.
-    if (wasEmpty &&
-        animate &&
-        result.sharedNote == null &&
+    _showRestored(result, wasEmpty: wasEmpty);
+  }
+
+  /// Says what a restore brought back, once the list shows it, and opens
+  /// a note added from a shared file.
+  void _showRestored(RestoreResult result, {required bool wasEmpty}) {
+    _say(restoreMessage(result));
+    final note = result.sharedNote;
+    if (note != null) {
+      unawaited(_open(note));
+    } else if (wasEmpty &&
+        !MediaQuery.disableAnimationsOf(context) &&
         (_notes?.isNotEmpty ?? false)) {
+      // Notes coming back to an empty list get the same welcome as a
+      // first note.
       setState(() => _wakingUp = true);
     }
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(restoreMessage(result))));
-    final shared = result.sharedNote;
-    if (shared != null) unawaited(_open(shared));
   }
 
   /// Shares [note] as a Kancil file, where the platform can.
@@ -765,59 +764,37 @@ class _NotesListScreenState extends State<NotesListScreen>
     final platform = widget.backup;
     if (platform == null || _takingFile) return;
     _takingFile = true;
-    OpenedBackup? opened;
     try {
       // Back to the list first. An open note saves as it closes.
       Navigator.of(context).popUntil((route) => route.isFirst);
       await _todo.flush();
-      try {
-        opened = await platform.takeOpenedFile();
-      } on BackupException catch (e) {
-        if (mounted) await showBackupProblem(context, e);
-        return;
-      } catch (_) {
-        if (mounted) _say('Couldn’t open the file');
-        return;
-      }
-      if (opened == null || !mounted) return;
-      final backup = opened.backup;
-      final go = await showModalBottomSheet<bool>(
-        context: context,
-        showDragHandle: true,
-        isScrollControlled: true,
-        builder: (_) => RestoreSheet(backup: backup),
-      );
-      if (go != true || !mounted) return;
-      final wasEmpty = _notes?.isEmpty ?? false;
-      RestoreResult result;
-      try {
-        result = await restoreBackup(widget.store, backup);
-      } catch (_) {
-        if (mounted) {
-          _say(
-            backup.isSharedNote
-                ? 'Couldn’t add the note'
-                : 'Couldn’t restore every note. The notes restored so far '
-                      'are kept.',
-          );
+      if (!mounted) return;
+      await openAndRestore(
+        context,
+        open: platform.takeOpenedFile,
+        restore: (backup) async {
+          final wasEmpty = _notes?.isEmpty ?? false;
+          RestoreResult result;
+          try {
+            result = await restoreBackup(widget.store, backup);
+          } catch (_) {
+            if (mounted) {
+              _say(
+                backup.isSharedNote
+                    ? 'Couldn’t add the note'
+                    : 'Couldn’t restore every note. The notes restored so '
+                          'far are kept.',
+              );
+              await _reload(withTodo: true);
+            }
+            return;
+          }
+          if (!mounted) return;
           await _reload(withTodo: true);
-        }
-        return;
-      }
-      if (!mounted) return;
-      await _reload(withTodo: true);
-      if (!mounted) return;
-      _say(restoreMessage(result));
-      final note = result.sharedNote;
-      if (note != null) {
-        unawaited(_open(note));
-      } else if (wasEmpty &&
-          !MediaQuery.disableAnimationsOf(context) &&
-          (_notes?.isNotEmpty ?? false)) {
-        setState(() => _wakingUp = true);
-      }
+          if (mounted) _showRestored(result, wasEmpty: wasEmpty);
+        },
+      );
     } finally {
-      await opened?.close();
       _takingFile = false;
     }
   }
@@ -999,6 +976,10 @@ class _NotesListScreenState extends State<NotesListScreen>
     );
   }
 }
+
+/// What the home screen shows: an error, a spinner while the notes load,
+/// the empty state, or the list.
+enum _HomeState { error, loading, empty, list }
 
 /// What a long press on a note's tile can do.
 enum _NoteAction { pin, delete }

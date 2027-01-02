@@ -78,17 +78,26 @@ class Note {
   /// True when the note has no title and no text worth keeping.
   bool get isBlank => title.trim().isEmpty && blocks.every((b) => b.isEmpty);
 
-  /// The text of every block, line by line, for titles and previews.
-  Iterable<String> get _lines => blocks.expand((b) => b.previewLines);
+  /// The first line of text that isn't blank, for titles and previews:
+  /// its block, its place among that block's preview lines, and its text,
+  /// trimmed. Null when every line is blank.
+  ({int block, int line, String text})? get _firstLine {
+    for (var b = 0; b < blocks.length; b++) {
+      var l = 0;
+      for (final line in blocks[b].previewLines) {
+        final text = line.trim();
+        if (text.isNotEmpty) return (block: b, line: l, text: text);
+        l++;
+      }
+    }
+    return null;
+  }
 
   /// The title, or else the first line of text. Empty when the note has
   /// neither, such as a note with only pictures.
   String get textTitle {
     if (title.trim().isNotEmpty) return title.trim();
-    for (final line in _lines) {
-      if (line.trim().isNotEmpty) return line.trim();
-    }
-    return '';
+    return _firstLine?.text ?? '';
   }
 
   /// The title, or else the first line of text, for the notes list. A
@@ -101,20 +110,8 @@ class Note {
   /// What the notes list shows under the title: one line per block with
   /// text. Without a title, the line shown as the title is left out.
   List<PreviewLine> get richPreview {
-    var skipBlock = -1, skipLine = -1;
-    if (title.trim().isEmpty) {
-      outer:
-      for (var b = 0; b < blocks.length; b++) {
-        var l = 0;
-        for (final line in blocks[b].previewLines) {
-          if (line.trim().isNotEmpty) {
-            (skipBlock, skipLine) = (b, l);
-            break outer;
-          }
-          l++;
-        }
-      }
-    }
+    final skip = title.trim().isEmpty ? _firstLine : null;
+    final skipBlock = skip?.block ?? -1, skipLine = skip?.line ?? -1;
     final lines = <PreviewLine>[];
     for (var b = 0; b < blocks.length; b++) {
       final line = previewOf(blocks[b], skip: b == skipBlock ? skipLine : -1);

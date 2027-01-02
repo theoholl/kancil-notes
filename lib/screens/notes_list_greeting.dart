@@ -44,61 +44,46 @@ class _Greeting extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: colors.surfaceContainerHigh,
-          borderRadius: BorderRadius.circular(24),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+    return _GreetingCard(
+      onSearch: onSearch,
+      onBackup: onBackup,
+      below: below,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(20, 0, 12, below == null ? 12 : 4),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
           children: [
-            _BlockTop(onSearch: onSearch, onBackup: onBackup),
-            Padding(
-              padding: EdgeInsets.fromLTRB(20, 0, 12, below == null ? 12 : 4),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            greetingFor(DateTime.now()),
-                            style: theme.textTheme.titleLarge,
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            _summary(),
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              color: colors.onSurfaceVariant,
-                            ),
-                          ),
-                        ],
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      greetingFor(DateTime.now()),
+                      style: theme.textTheme.titleLarge,
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      _summary(),
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: colors.onSurfaceVariant,
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  Opacity(
-                    key: mascotKey,
-                    opacity: hideMascot ? 0 : 1,
-                    child: AnimatedOpacity(
-                      opacity: mascotAway ? 0 : 1,
-                      duration: const Duration(milliseconds: 250),
-                      child: const KancilMascot(width: 112),
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
-            if (below != null)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-                child: below,
+            const SizedBox(width: 8),
+            Opacity(
+              key: mascotKey,
+              opacity: hideMascot ? 0 : 1,
+              child: AnimatedOpacity(
+                opacity: mascotAway ? 0 : 1,
+                duration: const Duration(milliseconds: 250),
+                child: const KancilMascot(width: 112),
               ),
+            ),
           ],
         ),
       ),
@@ -126,29 +111,55 @@ class _TodoBlock extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    return _GreetingCard(
+      onSearch: onSearch,
+      onBackup: onBackup,
+      below: child,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+        child: Text(
+          greetingFor(DateTime.now()),
+          style: Theme.of(context).textTheme.titleLarge,
+        ),
+      ),
+    );
+  }
+}
+
+/// The rounded card that [_Greeting] and [_TodoBlock] share: the top row,
+/// then [child], then [below] (the to-do list), if any.
+class _GreetingCard extends StatelessWidget {
+  const _GreetingCard({
+    required this.child,
+    this.below,
+    this.onSearch,
+    this.onBackup,
+  });
+
+  final Widget child;
+  final Widget? below;
+  final VoidCallback? onSearch;
+  final VoidCallback? onBackup;
+
+  @override
+  Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
       child: DecoratedBox(
         decoration: BoxDecoration(
-          color: theme.colorScheme.surfaceContainerHigh,
+          color: Theme.of(context).colorScheme.surfaceContainerHigh,
           borderRadius: BorderRadius.circular(24),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             _BlockTop(onSearch: onSearch, onBackup: onBackup),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-              child: Text(
-                greetingFor(DateTime.now()),
-                style: theme.textTheme.titleLarge,
+            child,
+            if (below case final below?)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+                child: below,
               ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-              child: child,
-            ),
           ],
         ),
       ),

@@ -17,7 +17,8 @@ class SearchHit {
 
   final Note note;
 
-  /// Where the words are in the note's `displayTitle`.
+  /// Where the words are in the note's `displayTitle`. Always empty for a
+  /// note shown as "Untitled", since that placeholder isn't searched.
   final List<(int, int)> titleMatches;
 
   /// A line of the note's text that has the words in it, shortened to
@@ -49,14 +50,17 @@ List<SearchHit> searchNotes(Iterable<Note> notes, String query) {
   for (final note in notes) {
     final hit = _match(note, terms);
     if (hit == null) continue;
-    (_hasAll(foldForSearch(hit.note.displayTitle), terms) ? inTitle : inText)
-        .add(hit);
+    (_hasAll(foldForSearch(hit.note.textTitle), terms) ? inTitle : inText).add(
+      hit,
+    );
   }
   return [...inTitle, ...inText];
 }
 
 SearchHit? _match(Note note, List<String> terms) {
-  final title = note.displayTitle;
+  // The "Untitled" placeholder is not something the person wrote, so it
+  // is not searched.
+  final title = note.textTitle;
   final foldedTitle = foldForSearch(title);
   final lines = [
     for (final block in note.blocks)

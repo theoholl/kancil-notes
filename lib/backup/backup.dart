@@ -171,14 +171,21 @@ Future<BackupContents> describeStore(NoteStore store) async {
     found++;
     bytes += size;
   }
-  final todo = _todoOf(notes);
-  return BackupContents(
-    notes: notes.where((n) => !n.isQuickTodo).length,
-    pictures: found,
-    todoTasks: todo == null ? null : _tasksOf(todo).length,
-    bytes: bytes,
-  );
+  return _contentsOf(notes, _todoOf(notes), pictures: found, bytes: bytes);
 }
+
+/// The counts of [notes], with [todo] as their To do list.
+BackupContents _contentsOf(
+  Iterable<Note> notes,
+  Note? todo, {
+  required int pictures,
+  int? bytes,
+}) => BackupContents(
+  notes: notes.where((n) => !n.isQuickTodo).length,
+  pictures: pictures,
+  todoTasks: todo == null ? null : _tasksOf(todo).length,
+  bytes: bytes,
+);
 
 /// Writes every note of [store], and every picture they show, into [zip],
 /// then finishes it.
@@ -190,8 +197,62 @@ Future<BackupContents> writeBackup(
   ZipWriter zip, {
   DateTime? now,
 }) async {
-  now ??= DateTime.now();
   final notes = await store.listNotes();
+  final noteCount = notes.where((n) => !n.isQuickTodo).length;
+  final pictures = await _writeZip(
+    store,
+    zip,
+    notes,
+    now: now ?? DateTime.now(),
+    format: backupFormat,
+    noteCount: noteCount,
+    about:
+        'A backup of Kancil, a free and open source note app. Each note '
+        'is a JSON file in the notes folder, with its pictures in '
+        'notes/images. To restore it, open Kancil, tap ⋮ and then '
+        '"Back up and restore".',
+  );
+  return _contentsOf(notes, _todoOf(notes), pictures: pictures);
+}
+
+/// Writes [note] and the pictures it shows into [zip], as a file to share
+/// with someone else, then finishes it. A picture that is gone from the
+/// phone is left out.
+Future<void> writeSharedNote(
+  NoteStore store,
+  Note note,
+  ZipWriter zip, {
+  DateTime? now,
+}) async {
+  await _writeZip(
+    store,
+    zip,
+    [note],
+    now: now ?? DateTime.now(),
+    format: sharedNoteFormat,
+    noteCount: 1,
+    about:
+        'A note shared from Kancil, a free and open source note app. The '
+        'note is a JSON file in the notes folder, with its pictures in '
+        'notes/images. Open this file with Kancil to add the note.',
+  );
+}
+
+/// Writes [notes] and the pictures they show into [zip], then a
+/// [manifestName] with [format], [noteCount] and [about], then finishes
+/// it. Returns how many pictures it wrote.
+///
+/// Pictures are read one at a time, so a large backup never has to fit in
+/// memory. A picture that is gone from the phone is left out.
+Future<int> _writeZip(
+  NoteStore store,
+  ZipWriter zip,
+  List<Note> notes, {
+  required DateTime now,
+  required String format,
+  required int noteCount,
+  required String about,
+}) async {
   for (final note in notes) {
     await zip.addFile(
       'notes/${note.id}.json',
@@ -209,66 +270,13 @@ Future<BackupContents> writeBackup(
     await zip.addFile('notes/$file', bytes, modified: now);
     pictures++;
   }
-  final todo = _todoOf(notes);
-  final contents = BackupContents(
-    notes: notes.where((n) => !n.isQuickTodo).length,
-    pictures: pictures,
-    todoTasks: todo == null ? null : _tasksOf(todo).length,
-  );
   final manifest = {
-    'format': backupFormat,
+    'format': format,
     'version': backupVersion,
     'created': now.toUtc().toIso8601String(),
-    'notes': contents.notes,
-    'pictures': contents.pictures,
-    'about':
-        'A backup of Kancil, a free and open source note app. Each note '
-        'is a JSON file in the notes folder, with its pictures in '
-        'notes/images. To restore it, open Kancil, tap ⋮ and then '
-        '"Back up and restore".',
-  };
-  await zip.addFile(
-    manifestName,
-    utf8.encode('${noteJsonEncoder.convert(manifest)}\n'),
-    modified: now,
-  );
-  await zip.finish();
-  return contents;
-}
-
-/// Writes [note] and the pictures it shows into [zip], as a file to share
-/// with someone else, then finishes it. A picture that is gone from the
-/// phone is left out.
-Future<void> writeSharedNote(
-  NoteStore store,
-  Note note,
-  ZipWriter zip, {
-  DateTime? now,
-}) async {
-  now ??= DateTime.now();
-  await zip.addFile(
-    'notes/${note.id}.json',
-    utf8.encode(_noteFile(note)),
-    modified: note.updated,
-  );
-  var pictures = 0;
-  for (final file in note.imageFiles.toSet().toList()..sort()) {
-    if (!isImageFile(file)) continue;
-    final bytes = await store.loadImage(file);
-    if (bytes == null) continue;
-    await zip.addFile('notes/$file', bytes, modified: now);
-    pictures++;
-  }
-  final manifest = {
-    'format': sharedNoteFormat,
-    'version': backupVersion,
-    'created': now.toUtc().toIso8601String(),
-    'notes': 1,
+    'notes': noteCount,
     'pictures': pictures,
-    'about':
-        'A note shared from Kancil, a free and open source note app. The '
-        'note is a JSON file in the notes folder, with its pictures in '
-        'notes/images. Open this file with Kancil to add the note.',
+    'about': about,
   };
   await zip.addFile(
     manifestName,
@@ -276,6 +284,7 @@ Future<void> writeSharedNote(
     modified: now,
   );
   await zip.finish();
+  return pictures;
 }
 
 /// A backup file that has been opened: its notes, read and checked, and
@@ -311,16 +320,22 @@ class Backup {
   /// The To do list in the backup, if any. A shared note is never one.
   Note? get todo => isSharedNote ? null : _todoOf(notes);
 
+  /// The note a shared note file adds, or null if it holds none or this
+  /// is a backup. Should a hand-made file hold more than one, the one
+  /// changed last.
+  Note? get sharedNote =>
+      isSharedNote ? notes.where((n) => !n.isQuickTodo).firstOrNull : null;
+
   BackupContents get contents {
     final todo = this.todo;
     final shown = <String>{
       for (final n in notes)
         if (!n.isQuickTodo || identical(n, todo)) ...n.imageFiles,
     };
-    return BackupContents(
-      notes: notes.where((n) => !n.isQuickTodo).length,
+    return _contentsOf(
+      notes,
+      todo,
       pictures: shown.where(_images.containsKey).length,
-      todoTasks: todo == null ? null : _tasksOf(todo).length,
     );
   }
 
@@ -517,16 +532,7 @@ Future<RestoreResult> restoreBackup(
       if (counted) alreadyHere++;
       continue;
     }
-    for (final file in note.imageFiles.toSet()) {
-      if (!isImageFile(file)) continue;
-      if (await store.imageSize(file) != null) continue;
-      final bytes = await backup.image(file);
-      if (bytes == null) {
-        missing++;
-        continue;
-      }
-      await store.restoreImage(file, bytes);
-    }
+    missing += await _restorePictures(store, backup, note);
     await store.save(note);
     if (!counted) {
       todoRestored = true;
@@ -587,25 +593,11 @@ Future<RestoreResult> _addSharedNote(
   Backup backup, {
   DateTime? now,
 }) async {
-  // A shared note file holds one note; should a hand-made one hold more,
-  // the one changed last is taken.
-  final shared = backup.notes.where((n) => !n.isQuickTodo).firstOrNull;
+  final shared = backup.sharedNote;
   if (shared == null) {
     return RestoreResult(unreadableNotes: backup.unreadableNotes);
   }
-  var missing = 0;
-  for (final file in shared.imageFiles.toSet()) {
-    if (!isImageFile(file)) continue;
-    // Picture names are made unique when a picture is added, so one that
-    // is already here is the same picture.
-    if (await store.imageSize(file) != null) continue;
-    final bytes = await backup.image(file);
-    if (bytes == null) {
-      missing++;
-      continue;
-    }
-    await store.restoreImage(file, bytes);
-  }
+  final missing = await _restorePictures(store, backup, shared);
   final note = Note(
     id: newNoteId(),
     title: shared.title,
@@ -622,4 +614,24 @@ Future<RestoreResult> _addSharedNote(
     unreadableNotes: backup.unreadableNotes,
     sharedNote: note,
   );
+}
+
+/// Saves the pictures [note] shows from [backup] into [store], and
+/// returns how many the backup lacks or has damaged.
+///
+/// Picture names are made unique when a picture is added, so one that is
+/// already on the phone is the same picture and is kept as it is.
+Future<int> _restorePictures(NoteStore store, Backup backup, Note note) async {
+  var missing = 0;
+  for (final file in note.imageFiles.toSet()) {
+    if (!isImageFile(file)) continue;
+    if (await store.imageSize(file) != null) continue;
+    final bytes = await backup.image(file);
+    if (bytes == null) {
+      missing++;
+      continue;
+    }
+    await store.restoreImage(file, bytes);
+  }
+  return missing;
 }

@@ -61,12 +61,6 @@ class _BackupScreenState extends State<BackupScreen> {
     }
   }
 
-  void _say(String message) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
-  }
-
   Future<void> _save() async {
     setState(() => _busy = _Busy.saving);
     final now = DateTime.now();
@@ -78,68 +72,47 @@ class _BackupScreenState extends State<BackupScreen> {
       if (saved == null || !mounted) return;
       final last = LastBackup(at: now, place: saved.place);
       setState(() => _last = last);
-      _say('Backup saved');
+      _say(context, 'Backup saved');
       // The file is saved either way; only the "Last backup" line would
       // be out of date next time.
       unawaited(last.write().catchError((_) {}));
     } catch (_) {
-      if (mounted) _say('Couldn’t save the backup');
+      if (mounted) _say(context, 'Couldn’t save the backup');
     } finally {
       if (mounted) setState(() => _busy = _Busy.no);
     }
   }
 
-  Future<void> _restore() async {
-    OpenedBackup? opened;
-    // Reading a large file takes a while: keep the buttons off meanwhile,
-    // so a second tap can't open a second picker.
-    setState(() => _busy = _Busy.opening);
-    try {
-      opened = await widget.platform.open();
-      if (mounted) setState(() => _busy = _Busy.no);
-    } on BackupException catch (e) {
-      if (mounted) setState(() => _busy = _Busy.no);
-      if (!mounted) return;
-      final again = await _showProblem(e);
-      if (again == true && mounted) unawaited(_restore());
-      return;
-    } catch (_) {
-      if (mounted) {
-        setState(() => _busy = _Busy.no);
-        _say('Couldn’t open the file');
+  Future<void> _restore() => openAndRestore(
+    context,
+    canPickAnother: true,
+    open: () async {
+      // Reading a large file takes a while: keep the buttons off
+      // meanwhile, so a second tap can't open a second picker.
+      setState(() => _busy = _Busy.opening);
+      try {
+        return await widget.platform.open();
+      } finally {
+        if (mounted) setState(() => _busy = _Busy.no);
       }
-      return;
-    }
-    if (opened == null) return;
-    if (!mounted) return unawaited(opened.close());
-    final go = await showModalBottomSheet<bool>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      builder: (_) => RestoreSheet(backup: opened!.backup),
-    );
-    if (go != true || !mounted) return unawaited(opened.close());
-    setState(() => _busy = _Busy.restoring);
-    try {
-      final result = await restoreBackup(widget.store, opened.backup);
-      if (mounted) Navigator.of(context).pop(result);
-    } catch (_) {
-      if (mounted) {
-        setState(() => _busy = _Busy.no);
-        _say(
-          'Couldn’t restore every note. The notes restored so far are kept.',
-        );
-        unawaited(_load());
+    },
+    restore: (backup) async {
+      setState(() => _busy = _Busy.restoring);
+      try {
+        final result = await restoreBackup(widget.store, backup);
+        if (mounted) Navigator.of(context).pop(result);
+      } catch (_) {
+        if (mounted) {
+          setState(() => _busy = _Busy.no);
+          _say(
+            context,
+            'Couldn’t restore every note. The notes restored so far are kept.',
+          );
+          unawaited(_load());
+        }
       }
-    } finally {
-      await opened.close();
-    }
-  }
-
-  /// Says why a file can't be restored. True if the person wants to pick
-  /// another file.
-  Future<bool?> _showProblem(BackupException e) =>
-      showBackupProblem(context, e, canPickAnother: true);
+    },
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -407,9 +380,7 @@ class RestoreSheet extends StatelessWidget {
         ],
       ),
     );
-    final shared = backup.isSharedNote
-        ? backup.notes.where((n) => !n.isQuickTodo).firstOrNull
-        : null;
+    final shared = backup.sharedNote;
     return SafeArea(
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
@@ -503,6 +474,67 @@ class RestoreSheet extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The steps of adding a Kancil file, the same from Back up and restore
+/// as for a file another app opened Kancil with: reads the file with
+/// [open], saying why if it can't; asks with a [RestoreSheet]; and once
+/// the person agrees, hands it to [restore]. The file is closed at the
+/// end either way.
+///
+/// With [canPickAnother], a file Kancil can't read offers to pick another,
+/// which starts again.
+Future<void> openAndRestore(
+  BuildContext context, {
+  required Future<OpenedBackup?> Function() open,
+  required Future<void> Function(Backup backup) restore,
+  bool canPickAnother = false,
+}) async {
+  OpenedBackup? opened;
+  try {
+    opened = await open();
+  } on BackupException catch (e) {
+    if (!context.mounted) return;
+    final again = await showBackupProblem(
+      context,
+      e,
+      canPickAnother: canPickAnother,
+    );
+    if (again == true && context.mounted) {
+      unawaited(
+        openAndRestore(
+          context,
+          open: open,
+          restore: restore,
+          canPickAnother: canPickAnother,
+        ),
+      );
+    }
+    return;
+  } catch (_) {
+    if (context.mounted) _say(context, 'Couldn’t open the file');
+    return;
+  }
+  if (opened == null) return;
+  try {
+    if (!context.mounted) return;
+    final backup = opened.backup;
+    final go = await showModalBottomSheet<bool>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (_) => RestoreSheet(backup: backup),
+    );
+    if (go == true && context.mounted) await restore(backup);
+  } finally {
+    await opened.close();
+  }
+}
+
+void _say(BuildContext context, String message) {
+  ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(message)));
 }
 
 /// Says why a file can't be restored or added. With [canPickAnother], it

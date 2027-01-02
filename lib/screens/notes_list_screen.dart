@@ -517,30 +517,31 @@ class _NotesListScreenState extends State<NotesListScreen>
     if (mounted && identical(_move, move)) setState(() => _move = null);
   }
 
-  Widget _content(List<Note>? notes) {
-    return _error != null && notes == null
-        ? Center(
-            child: Padding(
-              padding: const EdgeInsets.all(32),
-              child: Text(
-                'Could not read your notes.\n$_error',
-                textAlign: TextAlign.center,
-              ),
-            ),
-          )
-        : notes == null
-        ? const Center(child: CircularProgressIndicator())
-        : notes.isEmpty
-        ? _EmptyState(
-            mascotKey: _restingKancil,
-            top: _TodoBlock(
-              onSearch: _onSearch,
-              onBackup: _onBackup,
-              child: _todoCard(),
-            ),
-          )
-        : _list(notes);
-  }
+  Widget _content(List<Note>? notes) => switch (_stateOf(notes)) {
+    _HomeState.error => Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Text(
+          'Could not read your notes.\n$_error',
+          textAlign: TextAlign.center,
+        ),
+      ),
+    ),
+    _HomeState.loading => const Center(child: CircularProgressIndicator()),
+    _HomeState.empty => _emptyState(),
+    _HomeState.list => _list(notes!),
+  };
+
+  /// The home screen with no notes: the to-do list, and Kancil resting.
+  Widget _emptyState({bool hideMascot = false}) => _EmptyState(
+    mascotKey: _restingKancil,
+    hideMascot: hideMascot,
+    top: _TodoBlock(
+      onSearch: _onSearch,
+      onBackup: _onBackup,
+      child: _todoCard(),
+    ),
+  );
 
   Widget _todoCard() => QuickTodoCard(todo: _todo);
 
@@ -652,30 +653,23 @@ class _NotesListScreenState extends State<NotesListScreen>
     );
   }
 
-  /// Which of [_content]'s states is showing, so a change between them
-  /// cross-fades instead of jumping.
-  String _state(List<Note>? notes) => _error != null && notes == null
-      ? 'error'
+  /// Which of [_content]'s states is showing. It keys the content, so a
+  /// change between them cross-fades instead of jumping.
+  _HomeState _stateOf(List<Note>? notes) => _error != null && notes == null
+      ? _HomeState.error
       : notes == null
-      ? 'loading'
+      ? _HomeState.loading
       : notes.isEmpty
-      ? 'empty'
-      : 'list';
+      ? _HomeState.empty
+      : _HomeState.list;
 
   Widget _body(List<Note>? notes) {
     if (_wakingUp && notes != null && notes.isNotEmpty) {
       return WakeUpTransition(
         fromKey: _restingKancil,
         toKey: _greetingKancil,
-        emptyState: ({required hideMascot}) => _EmptyState(
-          mascotKey: _restingKancil,
-          hideMascot: hideMascot,
-          top: _TodoBlock(
-            onSearch: _onSearch,
-            onBackup: _onBackup,
-            child: _todoCard(),
-          ),
-        ),
+        emptyState: ({required hideMascot}) =>
+            _emptyState(hideMascot: hideMascot),
         list: ({required hideMascot}) => _list(notes, hideMascot: hideMascot),
         onDone: () => setState(() => _wakingUp = false),
       );
@@ -684,7 +678,10 @@ class _NotesListScreenState extends State<NotesListScreen>
       duration: const Duration(milliseconds: 250),
       switchInCurve: Curves.easeOut,
       switchOutCurve: Curves.easeIn,
-      child: KeyedSubtree(key: ValueKey(_state(notes)), child: _content(notes)),
+      child: KeyedSubtree(
+        key: ValueKey(_stateOf(notes)),
+        child: _content(notes),
+      ),
     );
   }
 
@@ -979,6 +976,10 @@ class _NotesListScreenState extends State<NotesListScreen>
     );
   }
 }
+
+/// What the home screen shows: an error, a spinner while the notes load,
+/// the empty state, or the list.
+enum _HomeState { error, loading, empty, list }
 
 /// What a long press on a note's tile can do.
 enum _NoteAction { pin, delete }

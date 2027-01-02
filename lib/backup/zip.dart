@@ -14,6 +14,7 @@
 library;
 
 import 'dart:convert';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
@@ -36,6 +37,7 @@ abstract class ZipSink {
 
 /// A zip file to read from, at any position.
 abstract class ZipSource {
+  /// The size of the file in bytes.
   Future<int> get length;
 
   /// [length] bytes from [offset]. Fewer only at the end of the file.
@@ -223,7 +225,7 @@ class ZipReader {
     final length = await source.length;
     if (length < _endSize) throw const ZipException('Not a zip file');
     // The end record is last, followed only by a comment of up to 64 KB.
-    final tailLength = _min(length, _endSize + _max16);
+    final tailLength = min(length, _endSize + _max16);
     final tail = await source.read(length - tailLength, tailLength);
     final tailData = ByteData.sublistView(tail);
     var at = -1;
@@ -344,8 +346,6 @@ class ZipReader {
     return data;
   }
 }
-
-int _min(int a, int b) => a < b ? a : b;
 
 /// The time and date fields of a zip file, in the old MS-DOS format, which
 /// counts from 1980 in local time with two-second steps.

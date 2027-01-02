@@ -29,6 +29,10 @@ class FileZipSource implements ZipSource {
   /// Reads one part at a time: a [RandomAccessFile] has one position.
   Future<void> _last = Future.value();
 
+  /// Not queued behind [read]s: [RandomAccessFile.length] does not use or
+  /// move the position. It is safe today only because [ZipReader.open]
+  /// asks for the length before any read; a [RandomAccessFile] refuses a
+  /// second call while one is still going on.
   @override
   Future<int> get length => _file.length();
 

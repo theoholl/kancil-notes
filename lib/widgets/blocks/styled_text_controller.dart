@@ -69,11 +69,9 @@ class StyledTextController extends TextEditingController {
     final pastedUrl = _pastedUrl(old, newValue);
     if (pastedUrl != null) {
       final sel = old.selection;
-      _styles.removeLinks(sel.start, sel.end);
-      _styles.apply(InlineStyle.linkTo(pastedUrl), sel.start, sel.end, true);
+      _linkStyles(sel.start, sel.end, pastedUrl);
       _pending = null;
-      _revision++;
-      _remember();
+      _stylesChanged();
       super.value = old.copyWith(
         selection: TextSelection.collapsed(offset: sel.end),
         composing: TextRange.empty,
@@ -99,6 +97,25 @@ class StyledTextController extends TextEditingController {
     }
     super.value = newValue;
   }
+
+  /// Counts a change to the styles alone (the text stays) and remembers
+  /// the new styles for undo.
+  void _stylesChanged() {
+    _revision++;
+    _remember();
+  }
+
+  /// Links the text from [start] to [end] to [url] in the styles,
+  /// replacing any links there were.
+  void _linkStyles(int start, int end, String url) {
+    _styles.removeLinks(start, end);
+    _styles.apply(InlineStyle.linkTo(url), start, end, true);
+  }
+
+  /// The styles that text typed at [offset] gets: those set by [toggle]
+  /// at the cursor, or else those around it.
+  Set<String> _stylesForTypingAt(int offset) =>
+      _pending ?? _styles.stylesForInsertAt(offset);
 
   /// Moves the styles along with an edit from [before] to [after]: finds
   /// the part that changed and gives any new text the styles around it.
@@ -191,10 +208,8 @@ class StyledTextController extends TextEditingController {
   /// there were.
   void setLink(int start, int end, String url) {
     if (start >= end) return;
-    _styles.removeLinks(start, end);
-    _styles.apply(InlineStyle.linkTo(url), start, end, true);
-    _revision++;
-    _remember();
+    _linkStyles(start, end, url);
+    _stylesChanged();
     notifyListeners();
   }
 
@@ -214,8 +229,7 @@ class StyledTextController extends TextEditingController {
   /// Takes the link off the text at [start] to [end]; the text stays.
   void removeLink(int start, int end) {
     _styles.removeLinks(start, end);
-    _revision++;
-    _remember();
+    _stylesChanged();
     notifyListeners();
   }
 
@@ -225,9 +239,7 @@ class StyledTextController extends TextEditingController {
     final sel = selection;
     if (!sel.isValid) return false;
     if (sel.isCollapsed) {
-      return (_pending ?? _styles.stylesForInsertAt(sel.baseOffset)).contains(
-        style,
-      );
+      return _stylesForTypingAt(sel.baseOffset).contains(style);
     }
     return _allHaveOutsideMarkers(style, sel.start, sel.end);
   }
@@ -250,7 +262,7 @@ class StyledTextController extends TextEditingController {
     final sel = selection;
     if (!sel.isValid) return;
     if (sel.isCollapsed) {
-      final current = _pending ?? _styles.stylesForInsertAt(sel.baseOffset);
+      final current = _stylesForTypingAt(sel.baseOffset);
       _pending = current.contains(style)
           ? ({...current}..remove(style))
           : {...current, style};
@@ -258,8 +270,7 @@ class StyledTextController extends TextEditingController {
       final on = !_allHaveOutsideMarkers(style, sel.start, sel.end);
       _styles.apply(style, sel.start, sel.end, on);
       _unstyleMarkers(text);
-      _revision++;
-      _remember();
+      _stylesChanged();
     }
     notifyListeners();
   }

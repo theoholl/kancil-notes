@@ -53,7 +53,9 @@ void main() {
     final place = tester.getCenter(find.text('Older'));
     await tester.tap(find.text('Older'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Delete note'));
+    await tester.tap(find.byTooltip('Note options'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete note'));
     // The note screen has closed and the note is folding up, its place
     // still open.
     for (var i = 0; i < 60; i++) {
@@ -81,7 +83,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Older'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Delete note'));
+    await tester.tap(find.byTooltip('Note options'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete note'));
     for (var i = 0; i < 60; i++) {
       await tester.pump(const Duration(milliseconds: 16));
       if (find.text('Note deleted').evaluate().isNotEmpty) break;

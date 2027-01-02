@@ -75,7 +75,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Note 2'));
     await tester.pumpAndSettle();
-    expect(find.byTooltip('Delete note'), findsOneWidget);
+    expect(find.byTooltip('Note options'), findsOneWidget);
     expect(statusBarStyle(tester)?.statusBarIconBrightness, Brightness.dark);
   });
 

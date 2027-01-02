@@ -117,7 +117,7 @@ void main() {
       await tester.tap(find.text('Trip to Yogyakarta'));
       await tester.pumpAndSettle();
       expect(find.byTooltip('Share note'), findsNothing);
-      expect(find.byTooltip('Delete note'), findsOneWidget);
+      expect(find.byTooltip('Note options'), findsOneWidget);
     });
 
     testWidgets('a failure says so', (tester) async {

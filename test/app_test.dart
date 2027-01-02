@@ -11,6 +11,7 @@ import 'package:kancil/main.dart';
 import 'package:kancil/models/block.dart';
 import 'package:kancil/models/note.dart';
 import 'package:kancil/screens/note_screen.dart';
+import 'package:kancil/screens/notes_list_screen.dart';
 import 'package:kancil/widgets/blocks/block_kind.dart';
 import 'package:kancil/widgets/dates.dart';
 import 'package:kancil/mascot/wake_up_transition.dart';
@@ -114,7 +115,13 @@ void main() {
 
     /// The titles of the note tiles, top to bottom.
     List<String> titles(WidgetTester tester) => [
-      for (final t in tester.widgetList<ListTile>(find.byType(ListTile)))
+      for (final t in tester.widgetList<ListTile>(
+        // Not the note's menu, which may still be closing.
+        find.descendant(
+          of: find.byType(NotesListScreen),
+          matching: find.byType(ListTile),
+        ),
+      ))
         ((t.title! as Text).data!),
     ];
 
@@ -155,7 +162,9 @@ void main() {
     Future<void> deleteNote(WidgetTester tester, String title) async {
       await tester.tap(find.text(title));
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Delete note'));
+      await tester.tap(find.byTooltip('Note options'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Delete note'));
     }
 
     /// Waits for the Undo bar to go by itself.
@@ -282,7 +291,9 @@ void main() {
       // A new note starts with its first block being edited.
       await tester.tap(find.byTooltip('Done'));
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Delete note'));
+      await tester.tap(find.byTooltip('Note options'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Delete note'));
       await tester.pumpAndSettle();
       expect(find.text('Note deleted'), findsNothing);
       expect(titles(tester), ['Newer', 'Older']);
@@ -571,12 +582,12 @@ void main() {
       tester,
     ) async {
       await openNote(tester);
-      expect(find.byTooltip('Delete note'), findsOneWidget);
+      expect(find.byTooltip('Note options'), findsOneWidget);
       expect(find.byTooltip('Delete block'), findsNothing);
 
       await tester.tap(blockFields().at(1));
       await tester.pumpAndSettle();
-      expect(find.byTooltip('Delete note'), findsNothing);
+      expect(find.byTooltip('Note options'), findsNothing);
       expect(find.byTooltip('Move block up'), findsOneWidget);
       expect(find.byTooltip('Move block down'), findsOneWidget);
       expect(find.byTooltip('Delete block'), findsOneWidget);
@@ -596,7 +607,7 @@ void main() {
 
       await tester.tap(find.byTooltip('Done'));
       await tester.pumpAndSettle();
-      expect(find.byTooltip('Delete note'), findsOneWidget);
+      expect(find.byTooltip('Note options'), findsOneWidget);
       expect(find.byTooltip('Delete block'), findsNothing);
       expect(handleOpacities(), everyElement(0));
     });
@@ -1075,7 +1086,9 @@ void main() {
       tester,
     ) async {
       await openNote(tester);
-      await tester.tap(find.byTooltip('Delete note'));
+      await tester.tap(find.byTooltip('Note options'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Delete note'));
       await tester.pumpAndSettle();
       expect(find.text('No notes yet'), findsOneWidget);
       expect(find.text('Note deleted'), findsOneWidget);

@@ -204,29 +204,16 @@ class _ChecklistBlockEditorState extends State<ChecklistBlockEditor> {
     });
     _forget(item);
     widget.onChanged();
-    final messenger = ScaffoldMessenger.of(context);
-    messenger.hideCurrentSnackBar();
-    messenger.showSnackBar(
-      SnackBar(
-        content: const Text('Item deleted'),
-        persist: keepUndoBar(context),
-        showCloseIcon: keepUndoBar(context),
-        duration: const Duration(seconds: 5),
-        action: SnackBarAction(
-          label: 'Undo',
-          onPressed: () {
-            if (!mounted) return;
-            setState(() {
-              if (_items.length == 1 && _items.first.text.trim().isEmpty) {
-                _forget(_items.removeAt(0));
-              }
-              _items.insert(index.clamp(0, _items.length), item);
-            });
-            widget.onChanged();
-          },
-        ),
-      ),
-    );
+    showUndoBar(context, 'Item deleted', () {
+      if (!mounted) return;
+      setState(() {
+        if (_items.length == 1 && _items.first.text.trim().isEmpty) {
+          _forget(_items.removeAt(0));
+        }
+        _items.insert(index.clamp(0, _items.length), item);
+      });
+      widget.onChanged();
+    });
   }
 
   /// Moves [item] as [move] says, for a screen reader's action.

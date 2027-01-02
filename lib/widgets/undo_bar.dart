@@ -15,3 +15,30 @@ import 'package:material_ui/material_ui.dart';
 /// does once `persist` is set, so Kancil asks here.
 bool keepUndoBar(BuildContext context) =>
     MediaQuery.accessibleNavigationOf(context);
+
+/// Shows [message] with an Undo button that calls [onUndo], in place of
+/// any bar already showing. It goes away by itself after [duration],
+/// unless [keepUndoBar] says a person needs time to reach Undo.
+///
+/// Pass [messenger] when [context] may be gone by the time the bar is
+/// shown.
+ScaffoldFeatureController<SnackBar, SnackBarClosedReason> showUndoBar(
+  BuildContext context,
+  String message,
+  VoidCallback onUndo, {
+  Duration duration = const Duration(seconds: 5),
+  ScaffoldMessengerState? messenger,
+}) {
+  final keep = keepUndoBar(context);
+  messenger ??= ScaffoldMessenger.of(context);
+  messenger.hideCurrentSnackBar();
+  return messenger.showSnackBar(
+    SnackBar(
+      content: Text(message),
+      persist: keep,
+      showCloseIcon: keep,
+      duration: duration,
+      action: SnackBarAction(label: 'Undo', onPressed: onUndo),
+    ),
+  );
+}

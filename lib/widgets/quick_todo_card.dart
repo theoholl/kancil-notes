@@ -272,19 +272,8 @@ class _QuickTodoCardState extends State<QuickTodoCard> {
     );
   }
 
-  void _offerUndo(String message, VoidCallback undo) {
-    final messenger = ScaffoldMessenger.of(context);
-    messenger.hideCurrentSnackBar();
-    messenger.showSnackBar(
-      SnackBar(
-        content: Text(message),
-        persist: keepUndoBar(context),
-        showCloseIcon: keepUndoBar(context),
-        duration: const Duration(seconds: 5),
-        action: SnackBarAction(label: 'Undo', onPressed: undo),
-      ),
-    );
-  }
+  void _offerUndo(String message, VoidCallback undo) =>
+      showUndoBar(context, message, undo);
 
   @override
   Widget build(BuildContext context) {

@@ -330,22 +330,9 @@ class _TableBlockEditorState extends State<TableBlockEditor> {
   }
 
   void _offerUndo(String message, VoidCallback undo) {
-    final messenger = ScaffoldMessenger.of(context);
-    messenger.hideCurrentSnackBar();
-    messenger.showSnackBar(
-      SnackBar(
-        content: Text(message),
-        persist: keepUndoBar(context),
-        showCloseIcon: keepUndoBar(context),
-        duration: const Duration(seconds: 4),
-        action: SnackBarAction(
-          label: 'Undo',
-          onPressed: () {
-            if (mounted) undo();
-          },
-        ),
-      ),
-    );
+    showUndoBar(context, message, () {
+      if (mounted) undo();
+    }, duration: const Duration(seconds: 4));
   }
 
   /// Each column's width: its longest text, kept between the minimum and

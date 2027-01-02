@@ -29,11 +29,27 @@ abstract final class InlineStyle {
 
   /// A link to [url] as one style key. Links to different addresses are
   /// different styles, so two links side by side stay apart.
-  static String linkTo(String url) => '$link\n$url';
+  static String linkTo(String url) => _joinKey(link, url);
 
   /// The address of a style key made by [linkTo], or null.
   static String? urlOf(String key) =>
-      key.startsWith('$link\n') ? key.substring(link.length + 1) : null;
+      key.startsWith('$link$_keySeparator') ? _splitKey(key).url : null;
+}
+
+/// What comes between a style and its address in a style key. Style keys
+/// are made only by [_joinKey] and read only by [_splitKey].
+const _keySeparator = '\n';
+
+/// A style and its address as one key: `'<style>\n<url>'`.
+String _joinKey(String style, String url) => '$style$_keySeparator$url';
+
+/// The style and address of a key made by [_joinKey]. A key with no
+/// address is the style alone.
+({String style, String? url}) _splitKey(String key) {
+  final i = key.indexOf(_keySeparator);
+  return i < 0
+      ? (style: key, url: null)
+      : (style: key.substring(0, i), url: key.substring(i + 1));
 }
 
 /// One style over the text from [start] up to, not including, [end]. A
@@ -47,19 +63,12 @@ class StyleRange {
   final String? url;
 
   /// This range's style as one key, which includes a link's address.
-  String get key => url == null ? style : '$style\n$url';
+  String get key => url == null ? style : _joinKey(style, url!);
 
   /// The range for a style [key] made by [StyleRange.key].
   factory StyleRange.fromKey(String key, int start, int end) {
-    final i = key.indexOf('\n');
-    return i < 0
-        ? StyleRange(key, start, end)
-        : StyleRange(
-            key.substring(0, i),
-            start,
-            end,
-            url: key.substring(i + 1),
-          );
+    final (:style, :url) = _splitKey(key);
+    return StyleRange(style, start, end, url: url);
   }
 
   /// Reads a range, or returns null when it is not a usable range.

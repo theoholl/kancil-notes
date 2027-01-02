@@ -234,18 +234,32 @@ class _ImageBlockViewState extends State<ImageBlockView> {
     );
   }
 
-  Widget _single(ThemeData theme, ImageItem item) {
+  /// Loads [item]'s picture and shows it with [builder], or [placeholder]
+  /// while it loads and, with missing true, when its file isn't there.
+  Widget _loadPicture(
+    ImageItem item, {
+    required Widget Function({required bool missing}) placeholder,
+    required Widget Function(Uint8List bytes) builder,
+  }) {
     return FutureBuilder<Uint8List?>(
       future: _load(item.file),
       initialData: ImageBytesCache.peek(item.file),
       builder: (context, snapshot) {
         final bytes = snapshot.data;
-        if (bytes == null && snapshot.connectionState != ConnectionState.done) {
-          return _placeholder(theme, item, null);
-        }
-        if (bytes == null) {
-          return _placeholder(theme, item, 'This picture is missing');
-        }
+        if (bytes != null) return builder(bytes);
+        return placeholder(
+          missing: snapshot.connectionState == ConnectionState.done,
+        );
+      },
+    );
+  }
+
+  Widget _single(ThemeData theme, ImageItem item) {
+    return _loadPicture(
+      item,
+      placeholder: ({required missing}) =>
+          _placeholder(theme, item, missing ? 'This picture is missing' : null),
+      builder: (bytes) {
         return Align(
           alignment: Alignment.centerLeft,
           child: ConstrainedBox(
@@ -325,15 +339,11 @@ class _ImageBlockViewState extends State<ImageBlockView> {
           ? null
           : Icon(icon, color: theme.colorScheme.onSurfaceVariant),
     );
-    final picture = FutureBuilder<Uint8List?>(
-      future: _load(item.file),
-      initialData: ImageBytesCache.peek(item.file),
-      builder: (context, snapshot) {
-        final bytes = snapshot.data;
-        if (bytes == null && snapshot.connectionState != ConnectionState.done) {
-          return empty();
-        }
-        if (bytes == null) return empty(Icons.broken_image_outlined);
+    final picture = _loadPicture(
+      item,
+      placeholder: ({required missing}) =>
+          empty(missing ? Icons.broken_image_outlined : null),
+      builder: (bytes) {
         return Hero(
           tag: _heroTag(item),
           child: ClipRRect(

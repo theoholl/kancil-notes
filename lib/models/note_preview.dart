@@ -147,7 +147,7 @@ PreviewLine? previewOf(Block block, {int skip = -1}) {
       for (var r = 0; r < rows.length; r++) {
         final cells = [
           for (final c in rows[r])
-            if (_tidy(c).isNotEmpty) _tidy(c),
+            if (_tidy(c) case final words when words.isNotEmpty) words,
         ];
         if (cells.isEmpty) continue;
         if (line++ == skip) continue;

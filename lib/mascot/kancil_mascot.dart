@@ -91,6 +91,10 @@ class KancilStance {
   /// The height of the ground, where hooves rest.
   static const ground = 154.0;
 
+  /// Where Kancil's middle is across, the point it is placed by; see
+  /// [placeKancil].
+  static const centre = 105.0;
+
   /// How far the body sits below its standing height (negative is higher).
   final double lift;
 
@@ -401,6 +405,21 @@ void paintKancil(Canvas canvas, KancilStance stance) {
   }
 }
 
+/// Moves [canvas] so that what [paintKancil] and [paintKancilShadow] draw
+/// next stands with Kancil's middle on [ground], at [scale] pixels per
+/// drawing unit. A negative [facing] mirrors Kancil to face left; in
+/// between, it is narrowed as if mid-turn.
+void placeKancil(
+  Canvas canvas,
+  Offset ground,
+  double scale, {
+  double facing = 1,
+}) {
+  canvas.translate(ground.dx, ground.dy);
+  canvas.scale(scale * facing, scale);
+  canvas.translate(-KancilStance.centre, -KancilStance.ground);
+}
+
 /// Paints a soft shadow on the ground, centred under Kancil.
 void paintKancilShadow(
   Canvas canvas, {
@@ -410,7 +429,7 @@ void paintKancilShadow(
   if (strength <= 0) return;
   canvas.drawOval(
     Rect.fromCenter(
-      center: const Offset(105, 155),
+      center: const Offset(KancilStance.centre, KancilStance.ground + 1),
       width: 124 * spread,
       height: 8 * spread,
     ),

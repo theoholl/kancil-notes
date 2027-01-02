@@ -84,9 +84,6 @@ const _heightRatio = 0.42;
 const _baseScale = 0.6;
 const _baseWidth = 260.0;
 
-/// Where Kancil's middle is in its own drawing (see [KancilStance]).
-const _centre = 105.0;
-
 /// One loop, in seconds.
 final _length = SniffingKancil.loop.inMilliseconds / 1000;
 
@@ -265,23 +262,24 @@ class _SniffPainter extends CustomPainter {
 
     // The shadow, narrower mid-turn.
     canvas.save();
-    canvas.translate(x, floor);
-    canvas.scale(scale * f.facing.abs().clamp(0.4, 1), scale);
-    canvas.translate(-_centre, -KancilStance.ground);
+    placeKancil(
+      canvas,
+      Offset(x, floor),
+      scale,
+      facing: f.facing.abs().clamp(0.4, 1),
+    );
     paintKancilShadow(canvas, spread: 0.9);
     canvas.restore();
 
     // Kancil, mirrored when facing left.
     canvas.save();
-    canvas.translate(x, floor);
-    canvas.scale(scale * f.facing, scale);
-    canvas.translate(-_centre, -KancilStance.ground);
+    placeKancil(canvas, Offset(x, floor), scale, facing: f.facing);
     paintKancil(canvas, stance);
     final nose = kancilMouth(stance);
     canvas.restore();
 
     Offset toCanvas(Offset p) => Offset(
-      x + (p.dx - _centre) * scale * f.facing,
+      x + (p.dx - KancilStance.centre) * scale * f.facing,
       floor + (p.dy - KancilStance.ground) * scale,
     );
 

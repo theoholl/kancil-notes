@@ -53,6 +53,18 @@ class _WakeUpTransitionState extends State<WakeUpTransition>
     duration: WakeUpTransition.duration,
   );
 
+  /// The empty screen fades out as Kancil wakes up (0–0.3 s), and the list
+  /// fades in and rises as Kancil lands (0.9–1.5 s).
+  late final _emptyOut = CurvedAnimation(
+    parent: _controller,
+    curve: _interval(0, 0.3, Curves.easeIn),
+  );
+  late final _emptyOpacity = ReverseAnimation(_emptyOut);
+  late final _listIn = CurvedAnimation(
+    parent: _controller,
+    curve: _interval(0.9, 1.5, Curves.easeOut),
+  );
+
   _Jump? _jump;
 
   @override
@@ -86,6 +98,8 @@ class _WakeUpTransitionState extends State<WakeUpTransition>
 
   @override
   void dispose() {
+    _listIn.dispose();
+    _emptyOut.dispose();
     _controller.dispose();
     super.dispose();
   }
@@ -94,43 +108,48 @@ class _WakeUpTransitionState extends State<WakeUpTransition>
   Widget build(BuildContext context) {
     // Nothing can be tapped until it's over: the list fades in over the
     // empty screen, so a tap would land on what can't be seen yet.
+    // The two screens are built once; only their opacity, the list's
+    // offset and the jump are redone each frame.
     return IgnorePointer(
-      child: AnimatedBuilder(
-        animation: _controller,
-        builder: (context, _) {
-          final time = _controller.value * _Jump.length;
-          final listIn = _span(time, 0.9, 1.5, Curves.easeOut);
-          return Stack(
-            children: [
-              Positioned.fill(
-                child: Opacity(
-                  opacity: 1 - _span(time, 0, 0.3, Curves.easeIn),
-                  // Until the jump is measured, the resting Kancil stays as it was.
-                  child: widget.emptyState(hideMascot: _jump != null),
-                ),
-              ),
-              Positioned.fill(
-                child: Opacity(
-                  opacity: listIn,
-                  child: Transform.translate(
-                    offset: Offset(0, WakeUpTransition._rise * (1 - listIn)),
-                    child: widget.list(hideMascot: true),
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: FadeTransition(
+              opacity: _emptyOpacity,
+              // Until the jump is measured, the resting Kancil stays as it was.
+              child: widget.emptyState(hideMascot: _jump != null),
+            ),
+          ),
+          Positioned.fill(
+            child: FadeTransition(
+              opacity: _listIn,
+              child: AnimatedBuilder(
+                animation: _listIn,
+                builder: (context, child) => Transform.translate(
+                  offset: Offset(
+                    0,
+                    WakeUpTransition._rise * (1 - _listIn.value),
                   ),
+                  child: child,
                 ),
+                child: widget.list(hideMascot: true),
               ),
-              if (_jump != null)
-                Positioned.fill(
-                  child: IgnorePointer(
-                    child: CustomPaint(painter: _JumpPainter(_jump!, time)),
-                  ),
-                ),
-            ],
-          );
-        },
+            ),
+          ),
+          if (_jump != null)
+            Positioned.fill(
+              child: CustomPaint(painter: _JumpPainter(_jump!, _controller)),
+            ),
+        ],
       ),
     );
   }
 }
+
+/// The span from [begin] to [end] seconds of the [_Jump], as an [Interval]
+/// of the whole.
+Interval _interval(double begin, double end, Curve curve) =>
+    Interval(begin / _Jump.length, end / _Jump.length, curve: curve);
 
 /// How far [time] is through the span from [begin] to [end], from 0 to 1.
 double _span(double time, double begin, double end, [Curve? curve]) {
@@ -203,12 +222,10 @@ class _Jump {
     final scale = mascot.width / viewBox.width;
     return mascot.topLeft +
         Offset(
-          (_centre - viewBox.left) * scale,
+          (KancilStance.centre - viewBox.left) * scale,
           (KancilStance.ground - viewBox.top) * scale,
         );
   }
-
-  static const _centre = 105.0;
 
   final double fromScale, toScale;
   final Offset fromGround, toGround;
@@ -280,13 +297,16 @@ class _Jump {
 }
 
 class _JumpPainter extends CustomPainter {
-  _JumpPainter(this.jump, this.time);
+  _JumpPainter(this.jump, this.progress) : super(repaint: progress);
 
   final _Jump jump;
-  final double time;
+
+  /// How far through the jump it is, from 0 to 1.
+  final Animation<double> progress;
 
   @override
   void paint(Canvas canvas, Size size) {
+    final time = progress.value * _Jump.length;
     final ground = jump.groundAt(time);
     final scale = jump.scaleAt(time);
 
@@ -317,9 +337,7 @@ class _JumpPainter extends CustomPainter {
     }
 
     canvas.save();
-    canvas.translate(ground.dx, ground.dy);
-    canvas.scale(scale);
-    canvas.translate(-_Jump._centre, -KancilStance.ground);
+    placeKancil(canvas, ground, scale);
     paintKancil(canvas, jump.stanceAt(time));
     canvas.restore();
   }
@@ -333,14 +351,12 @@ class _JumpPainter extends CustomPainter {
   }) {
     if (strength <= 0) return;
     canvas.save();
-    canvas.translate(ground.dx, ground.dy);
-    canvas.scale(scale);
-    canvas.translate(-_Jump._centre, -KancilStance.ground);
+    placeKancil(canvas, ground, scale);
     paintKancilShadow(canvas, strength: strength, spread: spread);
     canvas.restore();
   }
 
   @override
   bool shouldRepaint(_JumpPainter oldDelegate) =>
-      oldDelegate.time != time || oldDelegate.jump != jump;
+      oldDelegate.progress != progress || oldDelegate.jump != jump;
 }

@@ -86,18 +86,13 @@ class FetchNoteOverlayState extends State<FetchNoteOverlay>
       _onRise = null;
       call();
     }
-    if (_onUnfolded != null &&
-        show.unfoldedAt != null &&
-        _time >= show.unfoldedAt!) {
+    if (_onUnfolded != null && _time >= (show.unfoldedAt ?? show.length)) {
       final call = _onUnfolded!;
       _onUnfolded = null;
       call();
     }
     if (_time >= show.length) {
       _ticker.stop();
-      final call = _onUnfolded;
-      _onUnfolded = null;
-      call?.call();
       setState(() => _show = null);
       _done?.complete();
       _done = null;
@@ -248,7 +243,7 @@ class _Show {
   /// Where Kancil has to stand for its lowered mouth to reach [paperX].
   static double _standFor(double paperX, double facing) {
     final mouth = kancilMouth(_headDown);
-    return paperX - facing * (mouth.dx - _centre) * _scale;
+    return paperX - facing * (mouth.dx - KancilStance.centre) * _scale;
   }
 
   /// Moves Kancil from [from] to [to] along the floor, keeping count of
@@ -336,9 +331,12 @@ class _Show {
     var x = from.kancilX;
     var travel = from.travel;
     final onStage = x > -60;
-    Offset landing;
+    Rect? startRect = from.paper;
     if (from.carrying) {
-      landing = Offset(math.max(56, size.width * 0.3), floor - _square / 2);
+      final landing = Offset(
+        math.max(56, size.width * 0.3),
+        floor - _square / 2,
+      );
       // Face right, coming back.
       if (from.facing < 1) {
         final f0 = from.facing;
@@ -383,12 +381,10 @@ class _Show {
           Curves.easeInOut,
         ),
       );
-    } else {
-      landing = from.paper?.center ?? Offset(tile.left + 40, tile.center.dy);
+      startRect = _squareAt(landing);
     }
     // The paper rises back to its place and unfolds into the note.
     final unfoldFrom = time;
-    final startRect = from.carrying ? _squareAt(landing) : from.paper;
     final startFold = from.carrying ? 1.0 : from.fold;
     final startSpin = from.carrying ? 0.0 : from.spin;
     final rise = startRect == null ? 0.0 : 0.6;
@@ -441,8 +437,6 @@ class _Show {
         ),
       );
       kancilDone = turnFrom + 0.2 + trip;
-    } else {
-      steps.add(_Step(0, 0, (f, t) => f.kancilX = -200));
     }
     final start = from.copy()
       ..floor = floor
@@ -454,8 +448,6 @@ class _Show {
     return _Show(start, steps, riseAt: unfoldFrom, unfoldedAt: unfolded);
   }
 }
-
-const _centre = 105.0;
 
 /// Kancil reaching down to the ground.
 const _headDown = KancilStance.headDown;
@@ -486,9 +478,12 @@ class _FetchPainter extends CustomPainter {
     // Shadows on the floor.
     if (f.kancilX > -100 && f.kancilX < size.width + 100) {
       canvas.save();
-      canvas.translate(f.kancilX, f.floor);
-      canvas.scale(_scale * f.facing.abs().clamp(0.3, 1), _scale);
-      canvas.translate(-_centre, -KancilStance.ground);
+      placeKancil(
+        canvas,
+        Offset(f.kancilX, f.floor),
+        _scale,
+        facing: f.facing.abs().clamp(0.3, 1),
+      );
       paintKancilShadow(canvas, spread: 0.9);
       canvas.restore();
     }
@@ -511,9 +506,7 @@ class _FetchPainter extends CustomPainter {
 
     // Kancil, mirrored when facing left.
     canvas.save();
-    canvas.translate(f.kancilX, f.floor);
-    canvas.scale(_scale * f.facing, _scale);
-    canvas.translate(-_centre, -KancilStance.ground);
+    placeKancil(canvas, Offset(f.kancilX, f.floor), _scale, facing: f.facing);
     paintKancil(canvas, stance);
     if (f.carrying) {
       final mouth = kancilMouth(stance);

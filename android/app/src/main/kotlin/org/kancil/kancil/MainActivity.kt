@@ -113,55 +113,58 @@ class MainActivity : FlutterActivity() {
             .also { channel = it }
             .setMethodCallHandler { call, result ->
                 when (call.method) {
-                    "share" -> {
-                        share(
-                            File(call.argument<String>("path")!!),
-                            call.argument<String>("name")!!,
-                            call.argument<String>("title") ?: "",
-                            result,
-                        )
-                        return@setMethodCallHandler
-                    }
-                    "takeOpened" -> {
-                        takeOpened(result)
-                        return@setMethodCallHandler
-                    }
-                    "takeFinishedSave" -> {
-                        takeFinishedSave(result)
-                        return@setMethodCallHandler
-                    }
-                }
-                if (pending != null) {
-                    result.error("busy", "A file picker is already open", null)
-                    return@setMethodCallHandler
-                }
-                val intent = when (call.method) {
-                    "save" -> Intent(Intent.ACTION_CREATE_DOCUMENT)
-                        .addCategory(Intent.CATEGORY_OPENABLE)
-                        // Any type, so the picker keeps the .kancil name.
-                        .setType("application/octet-stream")
-                        .putExtra(Intent.EXTRA_TITLE, call.argument<String>("name"))
-                    "open" -> Intent(Intent.ACTION_OPEN_DOCUMENT)
-                        .addCategory(Intent.CATEGORY_OPENABLE)
-                        // Apps label .kancil files differently, so show all.
-                        .setType("*/*")
-                    else -> {
-                        result.notImplemented()
-                        return@setMethodCallHandler
-                    }
-                }
-                pending = result
-                picker = if (call.method == "save") SAVE else OPEN
-                pickerPath = call.argument<String>("path")
-                try {
-                    startActivityForResult(intent, picker)
-                } catch (e: ActivityNotFoundException) {
-                    pending = null
-                    picker = 0
-                    pickerPath = null
-                    result.error("no_picker", "No app can pick files", null)
+                    "share" -> share(
+                        File(call.argument<String>("path")!!),
+                        call.argument<String>("name")!!,
+                        call.argument<String>("title") ?: "",
+                        result,
+                    )
+                    "takeOpened" -> takeOpened(result)
+                    "takeFinishedSave" -> takeFinishedSave(result)
+                    "save" -> openPicker(
+                        SAVE,
+                        Intent(Intent.ACTION_CREATE_DOCUMENT)
+                            .addCategory(Intent.CATEGORY_OPENABLE)
+                            // Any type, so the picker keeps the .kancil name.
+                            .setType("application/octet-stream")
+                            .putExtra(Intent.EXTRA_TITLE, call.argument<String>("name")),
+                        call.argument<String>("path"),
+                        result,
+                    )
+                    "open" -> openPicker(
+                        OPEN,
+                        Intent(Intent.ACTION_OPEN_DOCUMENT)
+                            .addCategory(Intent.CATEGORY_OPENABLE)
+                            // Apps label .kancil files differently, so show all.
+                            .setType("*/*"),
+                        call.argument<String>("path"),
+                        result,
+                    )
+                    else -> result.notImplemented()
                 }
             }
+    }
+
+    /**
+     * Opens the picker [intent], SAVE or OPEN as [kind], for the backup at
+     * [path] if it saves one. [result] is answered in [onActivityResult].
+     */
+    private fun openPicker(kind: Int, intent: Intent, path: String?, result: MethodChannel.Result) {
+        if (pending != null) {
+            result.error("busy", "A file picker is already open", null)
+            return
+        }
+        pending = result
+        picker = kind
+        pickerPath = path
+        try {
+            startActivityForResult(intent, kind)
+        } catch (e: ActivityNotFoundException) {
+            pending = null
+            picker = 0
+            pickerPath = null
+            result.error("no_picker", "No app can pick files", null)
+        }
     }
 
     @Deprecated("Deprecated in Java")

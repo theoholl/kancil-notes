@@ -12,7 +12,7 @@ import 'package:kancil/models/block.dart';
 import 'package:kancil/models/note.dart';
 import 'package:kancil/screens/note_screen.dart';
 import 'package:kancil/widgets/blocks/block_kind.dart';
-import 'package:kancil/screens/notes_list_screen.dart';
+import 'package:kancil/widgets/dates.dart';
 import 'package:kancil/mascot/wake_up_transition.dart';
 
 import 'support/memory_note_store.dart';
